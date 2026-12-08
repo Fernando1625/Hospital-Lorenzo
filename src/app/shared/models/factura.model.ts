@@ -73,6 +73,7 @@ export interface Factura {
  */
 export interface NuevaFactura {
   pacienteId: number;
+  atencionId?: number | null;
 
   detalles: {
     descripcion: string;

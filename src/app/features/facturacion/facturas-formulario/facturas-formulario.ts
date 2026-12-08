@@ -6,6 +6,7 @@ import { Router, RouterLink } from '@angular/router';
 import { PacientesService } from '../../../core/services/pacientes';
 
 import { FacturasService } from '../../../core/services/facturas';
+import { HistorialService } from '../../../core/services/historial';
 
 // Estructura temporal para editar conceptos
 interface ConceptoEditable {
@@ -25,6 +26,7 @@ interface ConceptoEditable {
 export class FacturaFormulario {
   private pacientesService = inject(PacientesService);
   private facturasService = inject(FacturasService);
+  private historialService = inject(HistorialService);
   private router = inject(Router);
 
   // Pacientes registrados en el sistema
@@ -32,6 +34,8 @@ export class FacturaFormulario {
 
   // Paciente seleccionado
   pacienteId: number | null = null;
+  // Atención médica seleccionada
+  atencionId: number | null = null;
 
   // Conceptos de la factura
   conceptos: ConceptoEditable[] = [
@@ -60,6 +64,44 @@ export class FacturaFormulario {
     }
 
     return this.pacientesService.obtenerPacientePorId(this.pacienteId);
+  }
+
+  // Consultar las atenciones disponibles del paciente
+  get atencionesDisponibles() {
+    if (this.pacienteId === null) {
+      return [];
+    }
+
+    const atencionesFacturadas = new Set(
+      this.facturasService
+        .facturas()
+        .map((factura) => factura.atencionId)
+        .filter((id): id is number => id != null),
+    );
+
+    return this.historialService
+      .atenciones()
+      .filter(
+        (atencion) =>
+          atencion.pacienteId === this.pacienteId && !atencionesFacturadas.has(atencion.id),
+      )
+      .sort((a, b) => b.fechaAtencion.localeCompare(a.fechaAtencion));
+  }
+
+  // Limpiar la atención seleccionada al cambiar de paciente
+  cambiarPaciente(): void {
+    this.atencionId = null;
+  }
+
+  // Mostrar la fecha de atención en formato día/mes/año
+  formatearFecha(fecha: string): string {
+    const [anio, mes, dia] = fecha.split('-');
+
+    if (!anio || !mes || !dia) {
+      return fecha;
+    }
+
+    return `${dia}/${mes}/${anio}`;
   }
 
   // Agregar un concepto nuevo
@@ -125,6 +167,18 @@ export class FacturaFormulario {
       return;
     }
 
+    // Verificar que la atención seleccionada siga disponible
+    if (
+      this.atencionId !== null &&
+      !this.atencionesDisponibles.some((atencion) => atencion.id === this.atencionId)
+    ) {
+      this.mensajeError =
+        'La atención seleccionada no está disponible para este paciente ' +
+        'o ya tiene una factura asociada.';
+
+      return;
+    }
+
     // Validar los conceptos antes de registrar
     const conceptosValidos = this.conceptos.every(
       (concepto) =>
@@ -149,6 +203,7 @@ export class FacturaFormulario {
     // Registrar utilizando el servicio
     const registrado = this.facturasService.registrarFactura({
       pacienteId: this.pacienteId,
+      atencionId: this.atencionId,
 
       detalles: this.conceptos.map((concepto) => ({
         descripcion: concepto.descripcion.trim(),
