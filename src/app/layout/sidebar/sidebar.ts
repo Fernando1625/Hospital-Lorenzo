@@ -1,16 +1,18 @@
-
 import { Component, computed, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 
 import { SesionService } from '../../core/services/sesion';
-import { RolUsuario } from '../../shared/models/usuario.model';
 
-// Estructura de una opción del menú lateral
+import {
+  ModuloSistema,
+  tienePermiso
+} from '../../core/config/permisos';
+
 interface OpcionMenu {
   titulo: string;
   ruta: string;
   icono: string;
-  roles: RolUsuario[];
+  modulo: ModuloSistema;
 }
 
 @Component({
@@ -24,82 +26,63 @@ export class Sidebar {
 
   private sesionService = inject(SesionService);
 
-  // Usuario seleccionado durante la demostración
-  usuarioActual = this.sesionService.usuarioActual;
+  readonly usuarioActual = this.sesionService.usuarioActual;
 
-  // Roles que pueden acceder visualmente a cada opción
   private opciones: OpcionMenu[] = [
     {
       titulo: 'Panel principal',
       ruta: '/dashboard',
       icono: '▦',
-      roles: [
-        'Administrador', 'Médico',
-        'Recepción', 'Facturación'
-      ]
+      modulo: 'dashboard'
     },
     {
       titulo: 'Pacientes',
       ruta: '/pacientes',
       icono: '♙',
-      roles: [
-        'Administrador', 'Médico', 'Recepción'
-      ]
+      modulo: 'pacientes'
     },
     {
       titulo: 'Médicos',
       ruta: '/medicos',
       icono: '✚',
-      roles: [
-        'Administrador', 'Recepción'
-      ]
+      modulo: 'medicos'
     },
     {
       titulo: 'Citas médicas',
       ruta: '/citas',
       icono: '▤',
-      roles: [
-        'Administrador', 'Médico', 'Recepción'
-      ]
+      modulo: 'citas'
     },
     {
       titulo: 'Historial clínico',
       ruta: '/historial',
       icono: '▧',
-      roles: [
-        'Administrador', 'Médico'
-      ]
+      modulo: 'historial'
     },
     {
       titulo: 'Gestión de usuarios',
       ruta: '/usuarios',
       icono: '⚙',
-      roles: [
-        'Administrador'
-      ]
+      modulo: 'usuarios'
     },
     {
       titulo: 'Facturación',
       ruta: '/facturacion',
       icono: '▣',
-      roles: [
-        'Administrador', 'Facturación'
-      ]
+      modulo: 'facturacion'
     }
   ];
 
-  // Filtrar el menú según el rol actual
-  opcionesVisibles = computed(() => {
+  readonly opcionesVisibles = computed(() => {
 
     const usuario = this.usuarioActual();
 
-    // No mostrar módulos si no existe sesión de demostración
     if (!usuario || !usuario.estado) {
       return [];
     }
 
     return this.opciones.filter(opcion =>
-      opcion.roles.includes(usuario.rol)
+      tienePermiso(usuario.rol, opcion.modulo)
     );
   });
 }

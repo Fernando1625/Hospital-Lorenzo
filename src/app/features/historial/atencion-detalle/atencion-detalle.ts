@@ -5,6 +5,7 @@ import { HistorialService } from '../../../core/services/historial';
 import { PacientesService } from '../../../core/services/pacientes';
 import { MedicosService } from '../../../core/services/medicos';
 import { CitasService } from '../../../core/services/citas';
+import { NotificacionesService } from '../../../core/services/notificaciones';
 
 @Component({
   selector: 'app-atencion-detalle',
@@ -19,6 +20,7 @@ export class AtencionDetalle {
   private pacientesService = inject(PacientesService);
   private medicosService = inject(MedicosService);
   private citasService = inject(CitasService);
+  private notificaciones = inject(NotificacionesService);
 
   // Obtener los identificadores desde la URL
   pacienteId = Number(this.route.snapshot.paramMap.get('id'));
@@ -79,20 +81,27 @@ export class AtencionDetalle {
 
   // Completar la atención médica
   finalizarAtencion(): void {
-    this.mensajeOperacion = '';
-    this.errorOperacion = '';
+  this.mensajeOperacion = '';
+  this.errorOperacion = '';
 
-    if (!this.puedeFinalizar || !this.atencion?.citaId) {
-      this.errorOperacion = 'La atención no puede finalizarse en su estado actual.';
-      return;
-    }
-
-    const resultado = this.historialService.finalizarAtencion(this.atencion.citaId);
-
-    if (resultado) {
-      this.mensajeOperacion = 'La atención fue finalizada correctamente.';
-    } else {
-      this.errorOperacion = 'No se pudo finalizar la atención médica.';
-    }
+  if (!this.puedeFinalizar || !this.atencion?.citaId) {
+    this.notificaciones.advertencia(
+      'La atención no puede finalizarse en su estado actual.'
+    );
+    return;
   }
+
+  const resultado =
+    this.historialService.finalizarAtencion(this.atencion.citaId);
+
+  if (resultado) {
+    this.notificaciones.exito(
+      'La atención fue finalizada correctamente.'
+    );
+  } else {
+    this.notificaciones.error(
+      'No se pudo finalizar la atención médica.'
+    );
+  }
+}
 }

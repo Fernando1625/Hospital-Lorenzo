@@ -1,10 +1,12 @@
-import { Component, inject, ChangeDetectorRef } from '@angular/core';
+import { Component, inject, signal, computed } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 
 import { UsuariosService } from '../../../core/services/usuarios';
+import { NotificacionesService } from '../../../core/services/notificaciones';
 
 import { Usuario, RolUsuario } from '../../../shared/models/usuario.model';
+
 import { ConfirmDialog } from '../../../shared/components/confirm-dialog/confirm-dialog';
 
 @Component({
@@ -16,21 +18,18 @@ import { ConfirmDialog } from '../../../shared/components/confirm-dialog/confirm
 })
 export class UsuariosLista {
   private usuariosService = inject(UsuariosService);
-  private cdr = inject(ChangeDetectorRef);
+  private notificaciones = inject(NotificacionesService);
 
-  // Datos reactivos del servicio
-  usuarios = this.usuariosService.usuarios;
+  readonly usuarios = this.usuariosService.usuarios;
 
-  // Variables de los filtros
-  busqueda = '';
-  filtroRol = 'todos';
-  filtroEstado = 'todos';
+  busqueda = signal('');
+  filtroRol = signal('todos');
+  filtroEstado = signal('todos');
 
   roles: RolUsuario[] = ['Administrador', 'Médico', 'Recepción', 'Facturación'];
 
-  // Filtrar usuarios
-  get usuariosFiltrados(): Usuario[] {
-    const texto = this.busqueda.toLowerCase().trim();
+  readonly usuariosFiltrados = computed(() => {
+    const texto = this.busqueda().toLowerCase().trim();
 
     return this.usuarios().filter((usuario) => {
       const nombreCompleto = `${usuario.nombres} ${usuario.apellidos}`.toLowerCase();
@@ -40,83 +39,72 @@ export class UsuariosLista {
         usuario.nombreUsuario.toLowerCase().includes(texto) ||
         usuario.correo.toLowerCase().includes(texto);
 
-      const coincideRol = this.filtroRol === 'todos' || usuario.rol === this.filtroRol;
+      const coincideRol = this.filtroRol() === 'todos' || usuario.rol === this.filtroRol();
 
       const coincideEstado =
-        this.filtroEstado === 'todos' ||
-        (this.filtroEstado === 'activos' && usuario.estado) ||
-        (this.filtroEstado === 'inactivos' && !usuario.estado);
+        this.filtroEstado() === 'todos' ||
+        (this.filtroEstado() === 'activos' && usuario.estado) ||
+        (this.filtroEstado() === 'inactivos' && !usuario.estado);
 
       return coincideBusqueda && coincideRol && coincideEstado;
     });
-  }
+  });
 
-  // Indicadores
-  get totalUsuarios(): number {
-    return this.usuarios().length;
-  }
+  readonly totalUsuarios = computed(() => this.usuarios().length);
 
-  get usuariosActivos(): number {
-    return this.usuarios().filter((usuario) => usuario.estado).length;
-  }
+  readonly usuariosActivos = computed(
+    () => this.usuarios().filter((usuario) => usuario.estado).length,
+  );
 
-  get usuariosInactivos(): number {
-    return this.usuarios().filter((usuario) => !usuario.estado).length;
-  }
+  readonly usuariosInactivos = computed(
+    () => this.usuarios().filter((usuario) => !usuario.estado).length,
+  );
 
-  // Usuario seleccionado para activar o desactivar
-  usuarioSeleccionado: Usuario | null = null;
+  usuarioSeleccionado = signal<Usuario | null>(null);
 
-  // Mensaje después de realizar una operación
-  mensajeOperacion = '';
-  errorOperacion = '';
-
-  // Abrir el cuadro de confirmación
   solicitarCambioEstado(usuario: Usuario): void {
-    this.mensajeOperacion = '';
-    this.errorOperacion = '';
-
-    // Comprobar si es el último administrador activo
     if (usuario.estado && this.usuariosService.esUltimoAdministradorActivo(usuario.id)) {
-      this.errorOperacion = 'No es posible desactivar al último administrador activo.';
+      this.notificaciones.advertencia('No es posible desactivar al último administrador activo.');
+
       return;
     }
 
-    this.usuarioSeleccionado = usuario;
+    this.usuarioSeleccionado.set(usuario);
   }
-
-  // Confirmar el cambio de estado
 
   confirmarCambioEstado(): void {
-    if (!this.usuarioSeleccionado) {
+    const seleccionado = this.usuarioSeleccionado();
+
+    if (!seleccionado) {
       return;
     }
 
-    const usuario = this.usuarioSeleccionado;
+    const usuario = this.usuariosService.obtenerUsuarioPorId(seleccionado.id);
 
-    // Guardar el estado anterior
+    if (!usuario) {
+      this.notificaciones.error('El usuario no existe.');
+
+      this.usuarioSeleccionado.set(null);
+      return;
+    }
+
     const estabaActivo = usuario.estado;
 
-    // Cambiar el estado desde el servicio
     const resultado = this.usuariosService.cambiarEstadoUsuario(usuario.id);
 
     if (resultado) {
-      this.mensajeOperacion =
+      this.notificaciones.exito(
         `El usuario ${usuario.nombreUsuario} fue ` +
-        `${estabaActivo ? 'desactivado' : 'activado'} correctamente.`;
+          `${estabaActivo ? 'desactivado' : 'activado'} correctamente.`,
+      );
     } else {
-      this.errorOperacion = 'No fue posible cambiar el estado del usuario.';
+      this.notificaciones.error('No fue posible cambiar el estado del usuario.');
     }
 
-    // Cerrar cuadro de confirmación
-    this.usuarioSeleccionado = null;
-
-    // Solicitar actualización de la vista
-    this.cdr.detectChanges();
+    this.usuarioSeleccionado.set(null);
   }
 
-  // Cerrar el cuadro sin modificar los datos
   cancelarCambioEstado(): void {
-    this.usuarioSeleccionado = null;
+    this.usuarioSeleccionado.set(null);
   }
 }

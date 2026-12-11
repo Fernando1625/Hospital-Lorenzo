@@ -1,27 +1,159 @@
-
-/* ==========================================
-   ESTILOS GLOBALES - HOSPITAL LORENZO
-   ========================================== */
-
-html {
-  font-family: Arial, Helvetica, sans-serif;
+.layout-contenido,
+.layout-contenido * {
+  box-sizing: border-box;
 }
 
-body {
-  margin: 0;
-  font-family: inherit;
-  background-color: #f5f7fb;
-  color: #183153;
+.layout-contenido > * {
+  min-width: 0;
 }
 
-/* Aplicar fuente a toda la interfaz */
-body,
-body * {
-  font-family: Arial, Helvetica, sans-serif;
+.layout-contenido :is(.tarjeta, .panel, .contenedor, .campo, .campo-filtro, .campo-pago) {
+  min-width: 0;
+  max-width: 100%;
 }
 
-/* Mantener iconos tipográficos especiales */
-.material-icons,
-.material-symbols-outlined {
-  font-family: 'Material Icons', sans-serif;
+.layout-contenido :is(input, select, textarea) {
+  max-width: 100%;
+}
+
+.layout-contenido textarea {
+  resize: vertical;
+}
+
+.layout-contenido .tabla-contenedor {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.layout-contenido
+  :is(
+    .datos,
+    .datos-paciente,
+    .informacion-general,
+    .datos-anulacion,
+    .seccion-clinica,
+    .usuario-datos
+  ) {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1024px) {
+  .layout-contenido :is(.estadisticas, .accesos-grid, .signos-vitales, .resumen-importes) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .layout-contenido .encabezado {
+    flex-wrap: wrap;
+    gap: 15px;
+  }
+
+  .layout-contenido .acciones {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 768px) {
+  .layout-contenido
+    :is(
+      .estadisticas,
+      .paneles,
+      .campos,
+      .campos-clinicos,
+      .campos-paciente,
+      .campos-pago,
+      .filtros,
+      .datos,
+      .datos-paciente,
+      .datos-anulacion,
+      .informacion-general,
+      .lista-especialidades,
+      .resumen-importes,
+      .importes
+    ) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .layout-contenido :is(.encabezado, .titulo-seccion, .cabecera-comprobante) {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .layout-contenido .encabezado h1 {
+    font-size: 24px;
+    overflow-wrap: anywhere;
+  }
+
+  .layout-contenido :is(.tarjeta, .panel, .contenedor) {
+    padding: 16px;
+  }
+
+  .layout-contenido :is(.campo, .campo-filtro, .campo-pago, .campo-anulacion, .buscador) {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .layout-contenido :is(input:not([type='checkbox']):not([type='radio']), select, textarea) {
+    font-size: 16px;
+  }
+
+  .layout-contenido .tabla-contenedor table {
+    min-width: 650px;
+  }
+
+  .layout-contenido .factura-formulario table {
+    min-width: 690px;
+  }
+
+  .layout-contenido
+    :is(.acciones, .botones, .acciones-pago, .acciones-anulacion, .acciones-finalizacion) {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .layout-contenido
+    :is(
+      button,
+      .btn-nuevo,
+      .btn-nueva-factura,
+      .btn-nueva-atencion,
+      .btn-volver,
+      .btn-guardar,
+      .btn-cancelar
+    ) {
+    min-height: 40px;
+  }
+}
+
+@media (max-width: 480px) {
+  .layout-contenido :is(.accesos-grid, .signos-vitales) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .layout-contenido .encabezado h1 {
+    font-size: 21px;
+  }
+
+  .layout-contenido .encabezado p {
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  .layout-contenido :is(.tarjeta, .panel, .contenedor) {
+    padding: 12px;
+  }
+
+  .layout-contenido
+    :is(.encabezado, .botones, .acciones-pago, .acciones-anulacion, .acciones-finalizacion)
+    > :is(button, a) {
+    width: 100%;
+    text-align: center;
+    justify-content: center;
+  }
+
+  .layout-contenido .estado-vacio p {
+    font-size: 12px;
+  }
 }

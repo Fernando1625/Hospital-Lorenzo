@@ -6,6 +6,7 @@ import { PacientesService } from '../../../core/services/pacientes';
 import { MedicosService } from '../../../core/services/medicos';
 import { HorariosService } from '../../../core/services/horarios';
 import { CitasService } from '../../../core/services/citas';
+import { NotificacionesService } from '../../../core/services/notificaciones';
 
 @Component({
   selector: 'app-cita-formulario',
@@ -22,6 +23,7 @@ export class CitaFormulario {
   private medicosService = inject(MedicosService);
   private horariosService = inject(HorariosService);
   private citasService = inject(CitasService);
+  private notificaciones = inject(NotificacionesService);
 
   mensajeError = '';
 
@@ -225,17 +227,6 @@ export class CitaFormulario {
 
     const horaFin = this.citasService.calcularHoraFin(datos.horaInicio);
 
-    const registrado = this.citasService.registrarCita({
-      pacienteId: datos.pacienteId,
-      medicoId: datos.medicoId,
-      especialidad: datos.especialidad,
-      fecha: datos.fecha,
-      horaInicio: datos.horaInicio,
-      horaFin: horaFin,
-      motivo: datos.motivo.trim(),
-      estado: 'Programada',
-    });
-  //preguntar si esta bien implementado
     const citaDatos = {
       pacienteId: datos.pacienteId,
       medicoId: datos.medicoId,
@@ -263,10 +254,11 @@ export class CitaFormulario {
       return;
     }
 
-    if (!registrado) {
-      this.mensajeError = 'No se pudo registrar la cita. Verifique los datos y la disponibilidad.';
-      return;
-    }
+    this.notificaciones.exito(
+      this.modoEdicion
+        ? 'La cita médica fue reprogramada correctamente.'
+        : 'La cita médica fue registrada correctamente.',
+    );
 
     this.router.navigate(['/citas']);
   }

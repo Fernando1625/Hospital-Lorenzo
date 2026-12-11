@@ -4,6 +4,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 
 import { MedicosService } from '../../../core/services/medicos';
 import { HorariosService } from '../../../core/services/horarios';
+import { NotificacionesService } from '../../../core/services/notificaciones';
 
 @Component({
   selector: 'app-medico-horarios',
@@ -17,6 +18,7 @@ export class MedicoHorarios {
   private fb = inject(FormBuilder);
   private medicosService = inject(MedicosService);
   private horariosService = inject(HorariosService);
+  private notificaciones = inject(NotificacionesService);
 
   medicoId = Number(this.route.snapshot.paramMap.get('id'));
 
@@ -57,7 +59,7 @@ export class MedicoHorarios {
     this.mensajeExito = '';
 
     if (!this.medico || !this.medico.estado) {
-      this.mensajeError = 'El médico no existe o está inactivo.';
+      this.notificaciones.error('El médico no existe o está inactivo.');
       return;
     }
 
@@ -69,7 +71,7 @@ export class MedicoHorarios {
     const datos = this.formulario.getRawValue();
 
     if (datos.horaInicio >= datos.horaFin) {
-      this.mensajeError = 'La hora de finalización debe ser posterior a la de inicio.';
+      this.notificaciones.advertencia('La hora de finalización debe ser posterior a la de inicio.');
       return;
     }
 
@@ -81,16 +83,26 @@ export class MedicoHorarios {
     });
 
     if (!registrado) {
-      this.mensajeError = 'El horario es inválido o se superpone con otro registrado.';
+      this.notificaciones.error('El horario es inválido o se superpone con otro registrado.');
       return;
     }
 
-    this.mensajeExito = 'Horario registrado correctamente.';
+    this.notificaciones.exito('Horario registrado correctamente.');
   }
 
   eliminarHorario(id: number): void {
     this.horariosService.eliminarHorario(id);
+
     this.mensajeError = '';
-    this.mensajeExito = 'Horario eliminado correctamente.';
+    this.mensajeExito = '';
+
+    const existe = this.horarios().some((horario) => horario.id === id);
+
+    if (existe) {
+      this.notificaciones.error('No se pudo eliminar el horario.');
+      return;
+    }
+
+    this.notificaciones.exito('Horario eliminado correctamente.');
   }
 }

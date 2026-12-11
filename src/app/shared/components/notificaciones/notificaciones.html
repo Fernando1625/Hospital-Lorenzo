@@ -1,0 +1,41 @@
+<div class="notificaciones">
+
+  @for (notificacion of notificaciones(); track notificacion.id) {
+
+    <div
+      class="notificacion"
+      [class.exito]="notificacion.tipo === 'exito'"
+      [class.error]="notificacion.tipo === 'error'"
+      [class.advertencia]="notificacion.tipo === 'advertencia'"
+      [class.informacion]="notificacion.tipo === 'informacion'"
+      [attr.role]="notificacion.tipo === 'error' ? 'alert' : 'status'">
+
+      <div class="icono" aria-hidden="true">
+        {{ iconos[notificacion.tipo] }}
+      </div>
+
+      <div class="contenido">
+
+        <strong>
+          {{ titulos[notificacion.tipo] }}
+        </strong>
+
+        <p>{{ notificacion.mensaje }}</p>
+
+      </div>
+
+      <button
+        type="button"
+        class="btn-cerrar"
+        aria-label="Cerrar notificación"
+        (click)="cerrar(notificacion.id)">
+
+        ×
+
+      </button>
+
+    </div>
+
+  }
+
+</div>

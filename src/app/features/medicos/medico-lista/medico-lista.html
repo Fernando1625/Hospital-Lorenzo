@@ -1,149 +1,127 @@
-
-  <section class="medicos">
-
-    <!-- Encabezado -->
-    <div class="encabezado">
-      <div>
+<section class="medicos">
+  <!-- Encabezado -->
+  <div class="encabezado">
+    <div>
       <h1>Gestión de médicos</h1>
       <p>Administración del personal médico</p>
     </div>
-    
-    <a routerLink="/medicos/nuevo" class="btn-nuevo">
-      + Nuevo médico
-    </a>
+
+    <a routerLink="/medicos/nuevo" class="btn-nuevo"> + Nuevo médico </a>
   </div>
 
-    <!-- Indicadores -->
-    <div class="estadisticas">
-
-      <div class="tarjeta">
-        <span>Total de médicos</span>
-        <h2>{{ totalMedicos }}</h2>
-      </div>
-
-      <div class="tarjeta">
-        <span>Médicos activos</span>
-        <h2>{{ medicosActivos }}</h2>
-      </div>
-
-      <div class="tarjeta">
-        <span>Médicos inactivos</span>
-        <h2>{{ medicosInactivos }}</h2>
-      </div>
-
+  <!-- Indicadores -->
+  <div class="estadisticas">
+    <div class="tarjeta">
+      <span>Total de médicos</span>
+      <h2>{{ totalMedicos }}</h2>
     </div>
 
-    <!-- Listado -->
-    <div class="contenedor">
+    <div class="tarjeta">
+      <span>Médicos activos</span>
+      <h2>{{ medicosActivos }}</h2>
+    </div>
 
-      <div class="filtros">
+    <div class="tarjeta">
+      <span>Médicos inactivos</span>
+      <h2>{{ medicosInactivos }}</h2>
+    </div>
+  </div>
 
-        <div class="campo-filtro">
-          <label for="buscarMedico">Buscar médico</label>
+  <!-- Listado -->
+  <div class="contenedor">
+    <div class="filtros">
+      <div class="campo-filtro">
+        <label for="buscarMedico">Buscar médico</label>
 
-          <input
-            id="buscarMedico"
-            type="search"
-            placeholder="Nombre, cédula o especialidad"
-            [(ngModel)]="busqueda">
-        </div>
-
-        <div class="campo-filtro">
-          <label for="estadoMedico">Estado</label>
-
-          <select id="estadoMedico"
-                  [(ngModel)]="filtroEstado">
-            <option value="todos">Todos</option>
-            <option value="activos">Activos</option>
-            <option value="inactivos">Inactivos</option>
-          </select>
-        </div>
-
+        <input
+          id="buscarMedico"
+          type="search"
+          placeholder="Nombre, cédula o especialidad"
+          [(ngModel)]="busqueda"
+        />
       </div>
 
-      <div class="tabla-contenedor">
+      <div class="campo-filtro">
+        <label for="estadoMedico">Estado</label>
 
-        <table>
-          <thead>
+        <select id="estadoMedico" [(ngModel)]="filtroEstado">
+          <option value="todos">Todos</option>
+          <option value="activos">Activos</option>
+          <option value="inactivos">Inactivos</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="tabla-contenedor">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Cédula</th>
+            <th scope="col">Médico</th>
+            <th scope="col">Especialidades</th>
+            <th scope="col">Teléfono</th>
+            <th scope="col">Estado</th>
+            <th scope="col">Acciones</th>
+          </tr>
+        </thead>
+
+        <tbody>
+          @for (medico of medicosFiltrados; track medico.id) {
             <tr>
-              <th scope="col">Cédula</th>
-              <th scope="col">Médico</th>
-              <th scope="col">Especialidades</th>
-              <th scope="col">Teléfono</th>
-              <th scope="col">Estado</th>
-              <th scope="col">Acciones</th>
-            </tr>
-          </thead>
+              <td>{{ medico.cedula }}</td>
+              <td>{{ medico.nombres }} {{ medico.apellidos }}</td>
+              <td>{{ medico.especialidades.join(', ') }}</td>
+              <td>{{ medico.telefono }}</td>
+              <td>
+                @if (medico.estado) {
+                  <span class="estado activo"> Activo </span>
+                } @else {
+                  <span class="estado inactivo"> Inactivo </span>
+                }
+              </td>
 
-          <tbody>
-            @for (medico of medicosFiltrados; track medico.id) {
-              <tr>
-                <td>{{ medico.cedula }}</td>
-                <td>
-                  {{ medico.nombres }} {{ medico.apellidos }}
-                </td>
-                <td>{{ medico.especialidades.join(', ') }}</td>
-                <td>{{ medico.telefono }}</td>
-                <td>
-                  <span
-                    class="estado"
-                    [class.activo]="medico.estado"
-                    [class.inactivo]="!medico.estado">
-                    {{ medico.estado ? 'Activo' : 'Inactivo' }}
-                  </span>
-                </td>
-                
-                <td>
-                  <div class="acciones">
-                    <a
-                    [routerLink]="['/medicos', medico.id]"
-                    class="btn-ver">
-                    Ver
+              <td>
+                <div class="acciones">
+                  <a [routerLink]="['/medicos', medico.id]" class="btn-ver"> Ver </a>
+                  <a [routerLink]="['/medicos', medico.id, 'editar']" class="btn-editar">
+                    Editar
                   </a>
-                  <a
-                  [routerLink]="['/medicos', medico.id, 'editar']"
-                  class="btn-editar">
-                  Editar
-                </a>
-                <a
-                [routerLink]="['/medicos', medico.id, 'horarios']"
-                class="btn-horarios">
-                Horarios
-              </a>
-              <button
-              type="button"
-              class="btn-estado"
-              [class.desactivar]="medico.estado"
-              [class.activar]="!medico.estado"
-              (click)="solicitarCambioEstado(medico)">
-              {{ medico.estado ? 'Desactivar' : 'Activar' }}
-            </button>
-
-            </div>
-          </td>
-
-              </tr>
-            } @empty {
-              <tr>
-                <td colspan="6" class="sin-resultados">
-                  No se encontraron médicos.
-                </td>
-              </tr>
-            }
-          </tbody>
-        </table>
-
-      </div>
-
-      <p class="total">
-        Registros encontrados: {{ medicosFiltrados.length }}
-      </p>
-
+                  <a [routerLink]="['/medicos', medico.id, 'horarios']" class="btn-horarios">
+                    Horarios
+                  </a>
+                  @if (medico.estado) {
+                    <button
+                      type="button"
+                      class="btn-estado desactivar"
+                      (click)="solicitarCambioEstado(medico)"
+                    >
+                      Desactivar
+                    </button>
+                  } @else {
+                    <button
+                      type="button"
+                      class="btn-estado activar"
+                      (click)="solicitarCambioEstado(medico)"
+                    >
+                      Activar
+                    </button>
+                  }
+                </div>
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="6" class="sin-resultados">No se encontraron médicos.</td>
+            </tr>
+          }
+        </tbody>
+      </table>
     </div>
 
-  </section>
+    <p class="total">Registros encontrados: {{ medicosFiltrados.length }}</p>
+  </div>
+</section>
 
-  
 <!-- Mensaje del resultado -->
 @if (mensajeOperacion) {
   <p class="mensaje-operacion" role="status">
@@ -153,22 +131,20 @@
 
 <!-- Confirmación del cambio de estado -->
 @if (medicoSeleccionado; as medico) {
-
   <app-confirm-dialog
     titulo="Confirmar cambio de estado"
     [mensaje]="
       '¿Deseas ' +
       (medico.estado ? 'desactivar' : 'activar') +
       ' al médico ' +
-      medico.nombres + ' ' +
-      medico.apellidos + '?'
+      medico.nombres +
+      ' ' +
+      medico.apellidos +
+      '?'
     "
-    [textoConfirmar]="
-      medico.estado ? 'Desactivar' : 'Activar'
-    "
+    [textoConfirmar]="medico.estado ? 'Desactivar' : 'Activar'"
     (confirmado)="confirmarCambioEstado()"
-    (cancelado)="cancelarCambioEstado()">
+    (cancelado)="cancelarCambioEstado()"
+  >
   </app-confirm-dialog>
-
 }
-

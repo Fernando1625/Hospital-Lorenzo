@@ -5,6 +5,7 @@ import { RouterLink } from '@angular/router';
 import { PacientesService } from '../../../core/services/pacientes';
 import { Paciente } from '../../../shared/models/paciente.model';
 import { ConfirmDialog } from '../../../shared/components/confirm-dialog/confirm-dialog';
+import { NotificacionesService } from '../../../core/services/notificaciones';
 
 @Component({
   selector: 'app-pacientes-lista',
@@ -15,6 +16,7 @@ import { ConfirmDialog } from '../../../shared/components/confirm-dialog/confirm
 })
 export class PacientesLista {
   private pacientesService = inject(PacientesService);
+  private notificaciones = inject(NotificacionesService);
 
   busqueda = '';
 
@@ -44,24 +46,29 @@ export class PacientesLista {
 
   // Ejecutar la acción confirmada
   confirmarCambioEstado(): void {
-    if (!this.pacienteSeleccionado) {
-      return;
-    }
-
-    const paciente = this.pacienteSeleccionado;
-
-    const resultado = this.pacientesService.cambiarEstadoPaciente(paciente.id);
-
-    if (resultado) {
-      this.mensajeOperacion =
-        `El paciente ${paciente.nombres} ${paciente.apellidos} ` +
-        `fue ${paciente.estado ? 'desactivado' : 'activado'} correctamente.`;
-    } else {
-      this.mensajeOperacion = 'No se pudo actualizar el estado del paciente.';
-    }
-
-    this.pacienteSeleccionado = null;
+  if (!this.pacienteSeleccionado) {
+    return;
   }
+
+  const paciente = this.pacienteSeleccionado;
+  const estabaActivo = paciente.estado;
+
+  const resultado =
+    this.pacientesService.cambiarEstadoPaciente(paciente.id);
+
+  if (resultado) {
+    this.notificaciones.exito(
+      `El paciente ${paciente.nombres} ${paciente.apellidos} ` +
+      `fue ${estabaActivo ? 'desactivado' : 'activado'} correctamente.`
+    );
+  } else {
+    this.notificaciones.error(
+      'No se pudo actualizar el estado del paciente.'
+    );
+  }
+
+  this.pacienteSeleccionado = null;
+}
 
   // Cancelar sin modificar información
   cancelarCambioEstado(): void {

@@ -3,6 +3,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import { PacientesService } from '../../../core/services/pacientes';
+import { NotificacionesService } from '../../../core/services/notificaciones';
 
 @Component({
   selector: 'app-paciente-formulario',
@@ -16,6 +17,7 @@ export class PacienteFormulario {
   private router = inject(Router);
   private route = inject(ActivatedRoute);
   private pacientesService = inject(PacientesService);
+  private notificaciones = inject(NotificacionesService);
 
   mensajeError = '';
   modoEdicion = false;
@@ -114,7 +116,9 @@ export class PacienteFormulario {
       }
     }
 
-    this.router.navigate(['/pacientes']);
+    this.notificaciones.exito('Los datos del paciente se guardaron correctamente.');
+
+    this.router.navigate(['/pacientes']); 
   }
 
   private fechaActual(): string {

@@ -140,7 +140,18 @@
           } @empty {
             <tr>
               <td colspan="7" class="sin-resultados">
-                No se encontraron facturas con los filtros indicados.
+                <div class="estado-vacio">
+                  <div class="estado-vacio-icono" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+                      <circle cx="10" cy="10" r="6" />
+                      <path d="m14.5 14.5 5 5" />
+                    </svg>
+                  </div>
+
+                  <h3>No se encontraron facturas</h3>
+
+                  <p>Revise los criterios de búsqueda o registre un nuevo comprobante.</p>
+                </div>
               </td>
             </tr>
           }

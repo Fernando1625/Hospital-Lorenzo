@@ -3,6 +3,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import { MedicosService } from '../../../core/services/medicos';
+import { NotificacionesService } from '../../../core/services/notificaciones';
 
 @Component({
   selector: 'app-medico-formulario',
@@ -16,6 +17,7 @@ export class MedicoFormulario {
   private router = inject(Router);
   private route = inject(ActivatedRoute);
   private medicosService = inject(MedicosService);
+  private notificaciones = inject(NotificacionesService);
 
   mensajeError = '';
   modoEdicion = false;
@@ -143,7 +145,8 @@ export class MedicoFormulario {
       }
     }
 
-    // Volver al listado de médicos
+    this.notificaciones.exito('Los datos del médico se guardaron correctamente.');
+
     this.router.navigate(['/medicos']);
   }
 }

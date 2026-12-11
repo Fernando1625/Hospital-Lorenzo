@@ -9,6 +9,7 @@ import {
 } from '../../shared/models/factura.model';
 
 import { PacientesService } from './pacientes';
+import { HistorialService } from './historial';
 
 @Injectable({
   providedIn: 'root',
@@ -16,6 +17,9 @@ import { PacientesService } from './pacientes';
 export class FacturasService {
   // Consultar los pacientes ya registrados en el hospital
   private pacientesService = inject(PacientesService);
+
+  // Consultar las atenciones médicas registradas
+  private historialService = inject(HistorialService);
 
   /**
    * Facturas ficticias para las pruebas del frontend.
@@ -122,6 +126,37 @@ export class FacturasService {
       return false;
     }
 
+    // Validar la atención médica vinculada
+    const atencionId = datos.atencionId ?? null;
+
+    if (atencionId !== null) {
+      // Comprobar que el identificador sea válido
+      if (!Number.isInteger(atencionId) || atencionId <= 0) {
+        return false;
+      }
+
+      // Comprobar que la atención médica exista
+      const atencion = this.historialService.obtenerAtencionPorId(atencionId);
+
+      if (!atencion) {
+        return false;
+      }
+
+      // Verificar que pertenezca al paciente seleccionado
+      if (atencion.pacienteId !== paciente.id) {
+        return false;
+      }
+
+      // Evitar que una atención tenga más de una factura
+      const yaFacturada = this.facturasSignal().some(
+        (factura) => factura.atencionId === atencionId,
+      );
+
+      if (yaFacturada) {
+        return false;
+      }
+    }
+
     // Debe existir al menos un concepto
     if (!datos.detalles.length) {
       return false;
@@ -137,7 +172,7 @@ export class FacturasService {
         detalle.precioUnitario > 0 &&
         Math.abs(detalle.precioUnitario * 100 - Math.round(detalle.precioUnitario * 100)) <
           0.000001 &&
-        Number.isSafeInteger(detalle.precioUnitario * 100) &&
+        Number.isSafeInteger(Math.round(detalle.precioUnitario * 100)) &&
         Number.isSafeInteger(detalle.cantidad * Math.round(detalle.precioUnitario * 100)),
     );
 
@@ -202,6 +237,8 @@ export class FacturasService {
       pacienteId: paciente.id,
       pacienteNombre: `${paciente.nombres} ${paciente.apellidos}`,
       pacienteCedula: paciente.cedula,
+      // Referencia opcional a la atención médica
+      atencionId,
 
       descripcion: detallesFactura.map((detalle) => detalle.descripcion).join(', '),
 

@@ -1,7 +1,6 @@
+import { Component, inject, input, output } from '@angular/core';
 
-import { Component, inject } from '@angular/core';
 import { Router } from '@angular/router';
-
 import { SesionService } from '../../core/services/sesion';
 
 @Component({
@@ -9,21 +8,27 @@ import { SesionService } from '../../core/services/sesion';
   standalone: true,
   imports: [],
   templateUrl: './navbar.html',
-  styleUrl: './navbar.css'
+  styleUrl: './navbar.css',
 })
 export class Navbar {
-
   private router = inject(Router);
   private sesionService = inject(SesionService);
 
-  // Usuario que inició sesión en el prototipo
-  usuarioActual = this.sesionService.usuarioActual;
+  readonly usuarioActual = this.sesionService.usuarioActual;
 
-  // Cerrar la sesión temporal
+  readonly menuAbierto = input(false);
+
+  readonly alternarMenu = output<void>();
+
+  cambiarMenu(): void {
+    this.alternarMenu.emit();
+  }
+
   cerrarSesion(): void {
-
     this.sesionService.cerrarSesion();
 
-    this.router.navigate(['/login']);
+    this.router.navigate(['/login'], {
+      replaceUrl: true,
+    });
   }
 }

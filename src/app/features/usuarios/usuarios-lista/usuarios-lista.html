@@ -1,5 +1,4 @@
 <section class="usuarios">
-  <!-- Encabezado -->
   <div class="encabezado">
     <div>
       <h1>Gestión de usuarios</h1>
@@ -9,29 +8,26 @@
     <a routerLink="/usuarios/nuevo" class="btn-nuevo"> + Nuevo usuario </a>
   </div>
 
-  <!-- Indicadores -->
   <div class="estadisticas">
     <div class="tarjeta">
       <span>Total de usuarios</span>
-      <h2>{{ totalUsuarios }}</h2>
+      <h2>{{ totalUsuarios() }}</h2>
     </div>
 
     <div class="tarjeta">
       <span>Usuarios activos</span>
-      <h2>{{ usuariosActivos }}</h2>
+      <h2>{{ usuariosActivos() }}</h2>
     </div>
 
     <div class="tarjeta">
       <span>Usuarios inactivos</span>
-      <h2>{{ usuariosInactivos }}</h2>
+      <h2>{{ usuariosInactivos() }}</h2>
     </div>
   </div>
 
-  <!-- Listado general -->
   <div class="contenedor">
     <h2>Usuarios registrados</h2>
 
-    <!-- Filtros -->
     <div class="filtros">
       <div class="campo-filtro">
         <label for="buscarUsuario"> Buscar usuario </label>
@@ -40,26 +36,33 @@
           id="buscarUsuario"
           type="search"
           placeholder="Nombre, usuario o correo"
-          [(ngModel)]="busqueda"
+          [ngModel]="busqueda()"
+          (ngModelChange)="busqueda.set($event)"
         />
       </div>
 
       <div class="campo-filtro">
-        <label for="filtroRol"> Rol </label>
+        <label for="filtroRol">Rol</label>
 
-        <select id="filtroRol" [(ngModel)]="filtroRol">
+        <select id="filtroRol" [ngModel]="filtroRol()" (ngModelChange)="filtroRol.set($event)">
           <option value="todos">Todos los roles</option>
 
           @for (rol of roles; track rol) {
-            <option [value]="rol">{{ rol }}</option>
+            <option [value]="rol">
+              {{ rol }}
+            </option>
           }
         </select>
       </div>
 
       <div class="campo-filtro">
-        <label for="filtroEstado"> Estado </label>
+        <label for="filtroEstado">Estado</label>
 
-        <select id="filtroEstado" [(ngModel)]="filtroEstado">
+        <select
+          id="filtroEstado"
+          [ngModel]="filtroEstado()"
+          (ngModelChange)="filtroEstado.set($event)"
+        >
           <option value="todos">Todos</option>
           <option value="activos">Activos</option>
           <option value="inactivos">Inactivos</option>
@@ -67,7 +70,6 @@
       </div>
     </div>
 
-    <!-- Tabla de usuarios -->
     <div class="tabla-contenedor">
       <table>
         <thead>
@@ -82,7 +84,7 @@
         </thead>
 
         <tbody>
-          @for (usuario of usuariosFiltrados; track usuario.id) {
+          @for (usuario of usuariosFiltrados(); track usuario.id) {
             <tr>
               <td>{{ usuario.nombreUsuario }}</td>
 
@@ -99,42 +101,59 @@
                 </span>
               </td>
 
-              <!-- Estado del usuario -->
               <td>
-                <span
-                  class="estado"
-                  [class.activo]="usuario.estado"
-                  [class.inactivo]="!usuario.estado"
-                >
-                  {{ usuario.estado ? 'Activo' : 'Inactivo' }}
-                </span>
+                @if (usuario.estado) {
+                  <span class="estado activo"> Activo </span>
+                } @else {
+                  <span class="estado inactivo"> Inactivo </span>
+                }
               </td>
-
-              <!-- Acciones -->
 
               <td>
                 <div class="acciones">
-                  <!-- Editar usuario -->
                   <a [routerLink]="['/usuarios', usuario.id, 'editar']" class="btn-editar">
                     Editar
                   </a>
 
-                  <!-- Activar o desactivar usuario -->
-                  <button
-                    type="button"
-                    class="btn-estado"
-                    [class.btn-desactivar]="usuario.estado"
-                    [class.btn-activar]="!usuario.estado"
-                    (click)="solicitarCambioEstado(usuario)"
-                  >
-                    {{ usuario.estado ? 'Desactivar' : 'Activar' }}
-                  </button>
+                  @if (usuario.estado) {
+                    <button
+                      type="button"
+                      class="btn-estado btn-desactivar"
+                      (click)="solicitarCambioEstado(usuario)"
+                    >
+                      Desactivar
+                    </button>
+                  } @else {
+                    <button
+                      type="button"
+                      class="btn-estado btn-activar"
+                      (click)="solicitarCambioEstado(usuario)"
+                    >
+                      Activar
+                    </button>
+                  }
                 </div>
               </td>
             </tr>
           } @empty {
             <tr>
-              <td colspan="6" class="sin-resultados">No se encontraron usuarios.</td>
+              <td colspan="6" class="sin-resultados">
+                <div class="estado-vacio">
+                  <div class="estado-vacio-icono" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+                      <circle cx="10" cy="10" r="6" />
+                      <path d="m14.5 14.5 5 5" />
+                    </svg>
+                  </div>
+
+                  <h3>No se encontraron usuarios</h3>
+
+                  <p>
+                    Modifique la búsqueda, el rol o el estado seleccionado para consultar otros
+                    usuarios.
+                  </p>
+                </div>
+              </td>
             </tr>
           }
         </tbody>
@@ -143,27 +162,12 @@
 
     <p class="total">
       Registros encontrados:
-      {{ usuariosFiltrados.length }}
+      {{ usuariosFiltrados().length }}
     </p>
   </div>
 </section>
 
-<!-- Mensaje de operación completada -->
-@if (mensajeOperacion) {
-  <p class="mensaje-operacion" role="status">
-    {{ mensajeOperacion }}
-  </p>
-}
-
-<!-- Mensaje de error -->
-@if (errorOperacion) {
-  <p class="mensaje-error" role="alert">
-    {{ errorOperacion }}
-  </p>
-}
-
-<!-- Confirmación del cambio de estado -->
-@if (usuarioSeleccionado; as usuario) {
+@if (usuarioSeleccionado(); as usuario) {
   <app-confirm-dialog
     titulo="Confirmar cambio de estado"
     [mensaje]="

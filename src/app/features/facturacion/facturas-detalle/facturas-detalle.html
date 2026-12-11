@@ -1,5 +1,4 @@
 <section class="factura-detalle">
-  <!-- ENCABEZADO -->
   <div class="encabezado">
     <div>
       <h1>Detalle de factura</h1>
@@ -9,9 +8,7 @@
     <a routerLink="/facturacion" class="btn-volver"> Volver a facturación </a>
   </div>
 
-  <!-- FACTURA ENCONTRADA -->
   @if (factura(); as f) {
-    <!-- INFORMACIÓN DEL COMPROBANTE -->
     <div class="tarjeta">
       <div class="cabecera-comprobante">
         <div>
@@ -48,7 +45,6 @@
       </div>
     </div>
 
-    <!-- DATOS DEL PACIENTE -->
     <div class="tarjeta">
       <h2>Información del paciente</h2>
 
@@ -65,7 +61,37 @@
       </div>
     </div>
 
-    <!-- DETALLE DE CONCEPTOS -->
+    @if (atencionRelacionada; as atencion) {
+      <div class="tarjeta">
+        <h2>Atención médica relacionada</h2>
+
+        <div class="informacion-general">
+          <div>
+            <span>Identificador de atención</span>
+            <strong>#{{ atencion.id }}</strong>
+          </div>
+
+          <div>
+            <span>Fecha de atención</span>
+            <strong>
+              {{ formatearFecha(atencion.fechaAtencion) }}
+            </strong>
+          </div>
+        </div>
+
+        @if (puedeConsultarHistorial()) {
+          <div class="enlace-atencion-contenedor">
+            <a
+              [routerLink]="['/historial', atencion.pacienteId, 'atenciones', atencion.id]"
+              class="btn-volver"
+            >
+              Consultar atención médica
+            </a>
+          </div>
+        }
+      </div>
+    }
+
     <div class="tarjeta">
       <h2>Detalle de conceptos</h2>
 
@@ -111,7 +137,6 @@
       }
     </div>
 
-    <!-- RESUMEN -->
     <div class="tarjeta">
       <h2>Resumen del comprobante</h2>
 
@@ -138,7 +163,6 @@
       </p>
     </div>
 
-    <!-- REGISTRAR PAGO -->
     @if (puedeRegistrarPago) {
       <div class="tarjeta">
         <h2>Registrar pago</h2>
@@ -149,20 +173,16 @@
 
         <form (ngSubmit)="registrarPago()">
           <div class="campos-pago">
-            <!-- Forma de pago -->
             <div class="campo-pago">
               <label for="formaPago"> Forma de pago * </label>
 
               <select id="formaPago" name="formaPago" [(ngModel)]="formaPago">
                 <option value="Efectivo">Efectivo</option>
-
                 <option value="Transferencia">Transferencia</option>
-
                 <option value="Tarjeta">Tarjeta</option>
               </select>
             </div>
 
-            <!-- Referencia de operación -->
             @if (formaPago !== 'Efectivo') {
               <div class="campo-pago">
                 <label for="referencia"> Referencia de operación * </label>
@@ -180,7 +200,6 @@
             }
           </div>
 
-          <!-- Monto a registrar -->
           <div class="monto-pago">
             <span>Importe del pago</span>
 
@@ -198,7 +217,6 @@
       </div>
     }
 
-    <!-- ANULACIÓN DE COMPROBANTE -->
     @if (puedeAnularFactura) {
       <div class="tarjeta">
         <h2>Anulación de comprobante</h2>
@@ -231,7 +249,6 @@
       </div>
     }
 
-    <!-- RESULTADO DE LA OPERACIÓN -->
     @if (mensajeOperacion) {
       <p class="mensaje-exito" role="status">
         {{ mensajeOperacion }}
@@ -244,7 +261,6 @@
       </p>
     }
 
-    <!-- INFORMACIÓN DE ANULACIÓN -->
     @if (f.estado === 'Anulada') {
       <div class="tarjeta informacion-anulacion">
         <h2>Información de anulación</h2>
@@ -269,7 +285,6 @@
       </div>
     }
 
-    <!-- HISTORIAL DE PAGOS -->
     <div class="tarjeta">
       <h2>Historial de pagos</h2>
 
@@ -313,12 +328,10 @@
       }
     </div>
 
-    <!-- ACCIONES -->
     <div class="acciones">
       <a routerLink="/facturacion" class="btn-volver"> Regresar al listado </a>
     </div>
   } @else {
-    <!-- FACTURA INEXISTENTE -->
     <div class="tarjeta mensaje-no-encontrado" role="alert">
       <h2>Factura no encontrada</h2>
 

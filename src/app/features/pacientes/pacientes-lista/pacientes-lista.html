@@ -41,13 +41,11 @@
               <td>{{ paciente.apellidos }}</td>
               <td>{{ paciente.telefono }}</td>
               <td>
-                <span
-                  class="estado"
-                  [class.activo]="paciente.estado"
-                  [class.inactivo]="!paciente.estado"
-                >
-                  {{ paciente.estado ? 'Activo' : 'Inactivo' }}
-                </span>
+                @if (paciente.estado) {
+                  <span class="estado activo"> Activo </span>
+                } @else {
+                  <span class="estado inactivo"> Inactivo </span>
+                }
               </td>
               <td>
                 <div class="acciones">
@@ -56,21 +54,42 @@
                   <a [routerLink]="['/pacientes', paciente.id, 'editar']" class="btn-editar">
                     Editar
                   </a>
-                  <button
-                    type="button"
-                    class="btn-estado"
-                    [class.desactivar]="paciente.estado"
-                    [class.activar]="!paciente.estado"
-                    (click)="solicitarCambioEstado(paciente)"
-                  >
-                    {{ paciente.estado ? 'Desactivar' : 'Activar' }}
-                  </button>
+                  @if (paciente.estado) {
+                    <button
+                      type="button"
+                      class="btn-estado desactivar"
+                      (click)="solicitarCambioEstado(paciente)"
+                    >
+                      Desactivar
+                    </button>
+                  } @else {
+                    <button
+                      type="button"
+                      class="btn-estado activar"
+                      (click)="solicitarCambioEstado(paciente)"
+                    >
+                      Activar
+                    </button>
+                  }
                 </div>
               </td>
             </tr>
           } @empty {
             <tr>
-              <td colspan="6" class="sin-resultados">No se encontraron pacientes.</td>
+              <td colspan="6" class="sin-resultados">
+                <div class="estado-vacio">
+                  <div class="estado-vacio-icono" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+                      <circle cx="10" cy="10" r="6" />
+                      <path d="m14.5 14.5 5 5" />
+                    </svg>
+                  </div>
+
+                  <h3>No se encontraron pacientes</h3>
+
+                  <p>Verifique los datos ingresados en la búsqueda o registre un nuevo paciente.</p>
+                </div>
+              </td>
             </tr>
           }
         </tbody>

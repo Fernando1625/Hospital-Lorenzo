@@ -1,4 +1,8 @@
-/* Contenedor general de la aplicación */
+:host {
+  display: block;
+  min-height: 100vh;
+}
+
 .layout {
   min-height: 100vh;
   display: flex;
@@ -6,45 +10,77 @@
   background: #f5f7fb;
 }
 
-/* Sidebar y contenido en una misma fila */
+app-navbar {
+  display: block;
+  width: 100%;
+}
+
 .layout-cuerpo {
   display: flex;
   flex-direction: row;
   align-items: stretch;
   flex: 1;
   min-height: 0;
+  min-width: 0;
 }
 
-/* Menú lateral */
-app-sidebar {
+.menu-lateral {
   display: block;
   flex: 0 0 250px;
   width: 250px;
-  align-self: stretch;
+  background: #173b6b;
 }
 
-/* Área donde Angular muestra las páginas */
+app-sidebar {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
 .layout-contenido {
   flex: 1;
   min-width: 0;
+  width: 100%;
   padding: 24px;
   box-sizing: border-box;
   background: #f5f7fb;
 }
 
-/* Adaptación a pantallas pequeñas */
+@media (max-width: 1024px) {
+
+  .layout-contenido {
+    padding: 20px;
+  }
+
+}
+
 @media (max-width: 768px) {
+
   .layout-cuerpo {
     flex-direction: column;
   }
 
-  app-sidebar {
+  .menu-lateral {
+    display: none;
     flex: none;
     width: 100%;
+  }
+
+  .menu-lateral.menu-abierto {
+    display: block;
   }
 
   .layout-contenido {
     width: 100%;
     padding: 16px;
   }
+
+}
+
+@media (max-width: 480px) {
+
+  .layout-contenido {
+    padding: 12px;
+  }
+
 }

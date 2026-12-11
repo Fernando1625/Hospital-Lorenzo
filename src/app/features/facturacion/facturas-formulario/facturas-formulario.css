@@ -293,3 +293,18 @@ select:focus-visible {
     max-width: none;
   }
 }
+
+.campo-atencion {
+  max-width: 550px;
+}
+
+.ayuda-atencion {
+  color: #52647a;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.campo-atencion select {
+  width: 100%;
+  box-sizing: border-box;
+}
