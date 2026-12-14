@@ -1,16 +1,17 @@
-
 import { Component, inject } from '@angular/core';
 import {
   FormBuilder,
   ReactiveFormsModule,
   Validators
 } from '@angular/forms';
+
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import { PacientesService } from '../../../core/services/pacientes';
 import { MedicosService } from '../../../core/services/medicos';
 import { CitasService } from '../../../core/services/citas';
 import { HistorialService } from '../../../core/services/historial';
+import { NotificacionesService } from '../../../core/services/notificaciones';
 
 @Component({
   selector: 'app-atencion-formulario',
@@ -29,6 +30,7 @@ export class AtencionFormulario {
   private medicosService = inject(MedicosService);
   private citasService = inject(CitasService);
   private historialService = inject(HistorialService);
+  private notificaciones = inject(NotificacionesService);
 
   mensajeError = '';
 
@@ -43,7 +45,6 @@ export class AtencionFormulario {
   citas = this.citasService.citas;
   atenciones = this.historialService.atenciones;
 
-  // Citas del paciente que actualmente están en atención
   get citasDisponibles() {
     const citasRegistradas = this.atenciones()
       .map(atencion => atencion.citaId)
@@ -56,28 +57,66 @@ export class AtencionFormulario {
     );
   }
 
-  formulario = this.fb.nonNullable.group({
-    citaId: [0, [Validators.required, Validators.min(1)]],
-    sintomas: ['', [Validators.required, Validators.maxLength(2000)]],
-    diagnostico: ['', [Validators.required, Validators.maxLength(2000)]],
-    tratamiento: ['', [Validators.required, Validators.maxLength(2000)]],
-    observaciones: ['', Validators.maxLength(2000)],
+  formulario = this.fb.group({
+    citaId: this.fb.nonNullable.control(
+      0,
+      [Validators.required, Validators.min(1)]
+    ),
 
-    temperatura: [''],
-    presionArterial: [''],
-    frecuenciaCardiaca: [''],
-    peso: [''],
-    estatura: ['']
+    sintomas: this.fb.nonNullable.control(
+      '',
+      [Validators.required, Validators.maxLength(2000)]
+    ),
+
+    diagnostico: this.fb.nonNullable.control(
+      '',
+      [Validators.required, Validators.maxLength(2000)]
+    ),
+
+    tratamiento: this.fb.nonNullable.control(
+      '',
+      [Validators.required, Validators.maxLength(2000)]
+    ),
+
+    observaciones: this.fb.nonNullable.control(
+      '',
+      Validators.maxLength(2000)
+    ),
+
+    temperatura: this.fb.control<number | null>(
+      null,
+      [Validators.min(25), Validators.max(45)]
+    ),
+
+    presionArterial: this.fb.nonNullable.control(
+      '',
+      Validators.pattern(/^\d{2,3}\/\d{2,3}$/)
+    ),
+
+    frecuenciaCardiaca: this.fb.control<number | null>(
+      null,
+      [Validators.min(20), Validators.max(250)]
+    ),
+
+    peso: this.fb.control<number | null>(
+      null,
+      [Validators.min(0.1), Validators.max(500)]
+    ),
+
+    estatura: this.fb.control<number | null>(
+      null,
+      [Validators.min(0.01), Validators.max(3)]
+    )
   });
 
-  // Obtener la cita seleccionada
   get citaSeleccionada() {
     const id = this.formulario.controls.citaId.value;
 
-    return this.citasDisponibles.find(cita => cita.id === id);
+    return this.citasDisponibles.find(
+      cita => cita.id === id
+    );
   }
 
-  // Obtener el médico responsable de la cita
   get medicoSeleccionado() {
     const medicoId = this.citaSeleccionada?.medicoId;
 
@@ -86,7 +125,6 @@ export class AtencionFormulario {
       : undefined;
   }
 
-  // Fecha actual en formato YYYY-MM-DD
   get fechaActual(): string {
     const hoy = new Date();
 
@@ -97,24 +135,22 @@ export class AtencionFormulario {
     );
   }
 
-  // Convertir un campo opcional a número o null
-  private numeroOpcional(valor: string): number | null {
-    return valor.trim() === '' ? null : Number(valor);
-  }
-
   guardarAtencion(): void {
     this.mensajeError = '';
 
     if (!this.paciente || !this.paciente.estado) {
-      this.mensajeError =
-        'El paciente no existe o está inactivo.';
+      this.mostrarError(
+        'El paciente no existe o está inactivo.'
+      );
       return;
     }
 
     if (this.formulario.invalid) {
       this.formulario.markAllAsTouched();
-      this.mensajeError =
-        'Complete correctamente los campos obligatorios.';
+
+      this.mostrarError(
+        'Complete los campos obligatorios y verifique los signos vitales.'
+      );
       return;
     }
 
@@ -122,8 +158,9 @@ export class AtencionFormulario {
     const cita = this.citaSeleccionada;
 
     if (!cita || !this.medicoSeleccionado) {
-      this.mensajeError =
-        'Debe seleccionar una cita médica válida.';
+      this.mostrarError(
+        'Debe seleccionar una cita médica válida.'
+      );
       return;
     }
 
@@ -132,12 +169,12 @@ export class AtencionFormulario {
       !datos.diagnostico.trim() ||
       !datos.tratamiento.trim()
     ) {
-      this.mensajeError =
-        'Los síntomas, diagnóstico y tratamiento son obligatorios.';
+      this.mostrarError(
+        'Los síntomas, diagnóstico y tratamiento son obligatorios.'
+      );
       return;
     }
 
-    // Validar las mediciones numéricas opcionales
     const camposNumericos = [
       datos.temperatura,
       datos.frecuenciaCardiaca,
@@ -145,23 +182,18 @@ export class AtencionFormulario {
       datos.estatura
     ];
 
-    if (camposNumericos.some(valor =>
-      valor.trim() !== '' &&
-      (!Number.isFinite(Number(valor)) || Number(valor) <= 0)
-    )) {
-      this.mensajeError =
-        'Las mediciones deben ser números positivos.';
+    const valoresInvalidos = camposNumericos.some(
+      valor =>
+        valor !== null &&
+        (!Number.isFinite(valor) || valor <= 0)
+    );
+
+    if (valoresInvalidos) {
+      this.mostrarError(
+        'Las mediciones deben ser números positivos.'
+      );
       return;
     }
-
-    const temperatura = this.numeroOpcional(datos.temperatura);
-    const frecuenciaCardiaca =
-      this.numeroOpcional(datos.frecuenciaCardiaca);
-    const peso = this.numeroOpcional(datos.peso);
-    const estatura = this.numeroOpcional(datos.estatura);
-
-    const presionArterial =
-      datos.presionArterial.trim() || null;
 
     const registrado = this.historialService.registrarAtencion({
       pacienteId: this.pacienteId,
@@ -169,24 +201,37 @@ export class AtencionFormulario {
       citaId: cita.id,
       fechaAtencion: this.fechaActual,
 
-      sintomas: datos.sintomas,
-      diagnostico: datos.diagnostico,
-      tratamiento: datos.tratamiento,
-      observaciones: datos.observaciones,
+      sintomas: datos.sintomas.trim(),
+      diagnostico: datos.diagnostico.trim(),
+      tratamiento: datos.tratamiento.trim(),
+      observaciones: datos.observaciones.trim(),
 
-      temperatura,
-      presionArterial,
-      frecuenciaCardiaca,
-      peso,
-      estatura
+      temperatura: datos.temperatura,
+      presionArterial: datos.presionArterial.trim() || null,
+      frecuenciaCardiaca: datos.frecuenciaCardiaca,
+      peso: datos.peso,
+      estatura: datos.estatura
     });
 
     if (!registrado) {
-      this.mensajeError =
-        'No se pudo registrar la atención. Revise los datos ingresados.';
+      this.mostrarError(
+        'No se pudo registrar la atención. Revise los datos ingresados.'
+      );
       return;
     }
 
-    this.router.navigate(['/historial', this.pacienteId]);
+    this.notificaciones.exito(
+      'La atención médica fue registrada correctamente.'
+    );
+
+    this.router.navigate([
+      '/historial',
+      this.pacienteId
+    ]);
+  }
+
+  private mostrarError(mensaje: string): void {
+    this.mensajeError = mensaje;
+    this.notificaciones.error(mensaje);
   }
 }

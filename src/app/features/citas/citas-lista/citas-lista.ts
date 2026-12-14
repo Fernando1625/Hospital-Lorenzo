@@ -8,6 +8,7 @@ import { MedicosService } from '../../../core/services/medicos';
 import { Cita, EstadoCita } from '../../../shared/models/cita.model';
 import { RouterLink } from '@angular/router';
 import { ConfirmDialog } from '../../../shared/components/confirm-dialog/confirm-dialog';
+import { NotificacionesService } from '../../../core/services/notificaciones';
 
 @Component({
   selector: 'app-citas-lista',
@@ -20,6 +21,7 @@ export class CitasLista {
   private citasService = inject(CitasService);
   private pacientesService = inject(PacientesService);
   private medicosService = inject(MedicosService);
+  private notificaciones = inject(NotificacionesService);
 
   busqueda = '';
   filtroEstado = 'todos';
@@ -50,9 +52,11 @@ export class CitasLista {
 
     const resultado = this.citasService.cancelarCita(this.citaSeleccionada.id);
 
-    this.mensajeOperacion = resultado
-      ? 'La cita médica fue cancelada correctamente.'
-      : 'No se pudo cancelar la cita médica.';
+    if (resultado) {
+      this.notificaciones.exito('La cita médica fue cancelada correctamente.');
+    } else {
+      this.notificaciones.error('No se pudo cancelar la cita médica.');
+    }
 
     this.citaSeleccionada = null;
   }
@@ -137,12 +141,12 @@ export class CitasLista {
 
   // Actualizar el estado desde el listado
   actualizarEstado(cita: Cita, estado: EstadoCita): void {
-    this.mensajeOperacion = '';
-
     const actualizado = this.citasService.cambiarEstadoCita(cita.id, estado);
 
-    this.mensajeOperacion = actualizado
-      ? `La cita N.º ${cita.id} cambió al estado ${estado}.`
-      : 'No se pudo actualizar el estado de la cita.';
+    if (actualizado) {
+      this.notificaciones.exito(`La cita N.º ${cita.id} cambió al estado ${estado}.`);
+    } else {
+      this.notificaciones.error('No se pudo actualizar el estado de la cita.');
+    }
   }
 }

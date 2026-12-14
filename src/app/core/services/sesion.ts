@@ -1,31 +1,53 @@
-
-import { Injectable, computed, signal } from '@angular/core';
+import { Injectable, computed, signal, inject } from '@angular/core';
 
 import { Usuario } from '../../shared/models/usuario.model';
+import { UsuariosService } from './usuarios';
 
 @Injectable({
   providedIn: 'root'
 })
 export class SesionService {
 
-  // Usuario seleccionado durante la demostración
-  private usuarioSignal = signal<Usuario | null>(null);
+  private usuariosService = inject(UsuariosService);
 
-  // Lectura pública de la sesión
-  usuarioActual = this.usuarioSignal.asReadonly();
+  private usuarioIdSignal = signal<number | null>(null);
 
-  // Indica si hay un usuario seleccionado
-  sesionIniciada = computed(() =>
-    this.usuarioSignal() !== null
+  readonly usuarioActual = computed<Usuario | null>(() => {
+
+    const usuarioId = this.usuarioIdSignal();
+
+    if (usuarioId === null) {
+      return null;
+    }
+
+    const usuario =
+      this.usuariosService.obtenerUsuarioPorId(usuarioId);
+
+    if (!usuario || !usuario.estado) {
+      return null;
+    }
+
+    return usuario;
+  });
+
+  readonly sesionIniciada = computed(() =>
+    this.usuarioActual() !== null
   );
 
-  // Guardar el usuario que ingresó
   iniciarSesion(usuario: Usuario): void {
-    this.usuarioSignal.set({ ...usuario });
+
+    const usuarioRegistrado =
+      this.usuariosService.obtenerUsuarioPorId(usuario.id);
+
+    if (!usuarioRegistrado || !usuarioRegistrado.estado) {
+      this.cerrarSesion();
+      return;
+    }
+
+    this.usuarioIdSignal.set(usuarioRegistrado.id);
   }
 
-  // Limpiar los datos de la sesión temporal
   cerrarSesion(): void {
-    this.usuarioSignal.set(null);
+    this.usuarioIdSignal.set(null);
   }
 }

@@ -6,12 +6,11 @@ import { ConfirmDialog } from '../../../shared/components/confirm-dialog/confirm
 
 import { FacturasService } from '../../../core/services/facturas';
 import { HistorialService } from '../../../core/services/historial';
+import { SesionService } from '../../../core/services/sesion';
+import { tienePermiso } from '../../../core/config/permisos';
+import { NotificacionesService } from '../../../core/services/notificaciones';
 
-import {
-  DetalleFactura,
-  FormaPago,
-  PagoFactura
-} from '../../../shared/models/factura.model';
+import { DetalleFactura, FormaPago, PagoFactura } from '../../../shared/models/factura.model';
 
 @Component({
   selector: 'app-factura-detalle',
@@ -24,10 +23,14 @@ export class FacturaDetalle {
   private route = inject(ActivatedRoute);
   private facturasService = inject(FacturasService);
   private historialService = inject(HistorialService);
+  private sesionService = inject(SesionService);
+  private notificaciones = inject(NotificacionesService);
 
-  private readonly facturaId = Number(
-    this.route.snapshot.paramMap.get('id')
+  readonly puedeConsultarHistorial = computed(() =>
+    tienePermiso(this.sesionService.usuarioActual()?.rol, 'historial'),
   );
+
+  private readonly facturaId = Number(this.route.snapshot.paramMap.get('id'));
 
   readonly factura = computed(() => {
     if (!Number.isInteger(this.facturaId) || this.facturaId <= 0) {
@@ -36,9 +39,7 @@ export class FacturaDetalle {
 
     const facturas = this.facturasService.facturas();
 
-    return facturas.find(
-      factura => factura.id === this.facturaId
-    );
+    return facturas.find((factura) => factura.id === this.facturaId);
   });
 
   formaPago: FormaPago = 'Efectivo';
@@ -91,14 +92,12 @@ export class FacturaDetalle {
     const factura = this.factura();
 
     if (!factura || !this.puedeRegistrarPago) {
-      this.errorOperacion =
-        'La factura no está disponible para registrar pagos.';
+      this.notificaciones.advertencia('La factura no está disponible para registrar pagos.');
       return;
     }
 
     if (this.formaPago !== 'Efectivo' && !this.referencia.trim()) {
-      this.errorOperacion =
-        'Ingrese la referencia de la operación.';
+      this.notificaciones.advertencia('Ingrese la referencia de la operación.');
       return;
     }
 
@@ -109,16 +108,14 @@ export class FacturaDetalle {
     });
 
     if (!resultado) {
-      this.errorOperacion =
-        'No fue posible registrar el pago. Revise los datos.';
+      this.notificaciones.error('No fue posible registrar el pago. Revise los datos.');
       return;
     }
 
     this.formaPago = 'Efectivo';
     this.referencia = '';
 
-    this.mensajeOperacion =
-      'Pago de demostración registrado correctamente.';
+    this.notificaciones.exito('Pago de demostración registrado correctamente.');
   }
 
   formatearFecha(fecha: string): string {
@@ -142,38 +139,26 @@ export class FacturaDetalle {
   get puedeAnularFactura(): boolean {
     const factura = this.factura();
 
-    return (
-      !!factura &&
-      factura.estado === 'Pendiente' &&
-      (factura.pagos ?? []).length === 0
-    );
+    return !!factura && factura.estado === 'Pendiente' && (factura.pagos ?? []).length === 0;
   }
 
   solicitarAnulacion(): void {
-    console.log('Se presionó Solicitar anulación');
-
     this.mensajeOperacion = '';
     this.errorOperacion = '';
 
     if (!this.puedeAnularFactura) {
-      this.errorOperacion = 'Esta factura no puede anularse.';
+      this.notificaciones.advertencia('Esta factura no puede anularse.');
       return;
     }
 
     const motivo = this.motivoAnulacion.trim();
 
     if (motivo.length < 10 || motivo.length > 300) {
-      this.errorOperacion =
-        'El motivo debe contener entre 10 y 300 caracteres.';
+      this.notificaciones.advertencia('El motivo debe contener entre 10 y 300 caracteres.');
       return;
     }
 
     this.mostrarConfirmacionAnulacion = true;
-
-    console.log(
-      'Mostrar confirmación:',
-      this.mostrarConfirmacionAnulacion
-    );
   }
 
   confirmarAnulacion(): void {
@@ -184,26 +169,20 @@ export class FacturaDetalle {
     const factura = this.factura();
 
     if (!factura || !this.puedeAnularFactura) {
-      this.errorOperacion =
-        'El comprobante ya no está disponible para anulación.';
+      this.notificaciones.error('El comprobante ya no está disponible para anulación.');
       return;
     }
 
-    const resultado = this.facturasService.anularFactura(
-      factura.id,
-      this.motivoAnulacion
-    );
+    const resultado = this.facturasService.anularFactura(factura.id, this.motivoAnulacion);
 
     if (!resultado) {
-      this.errorOperacion =
-        'No fue posible anular la factura.';
+      this.notificaciones.error('No fue posible anular la factura.');
       return;
     }
 
     this.motivoAnulacion = '';
 
-    this.mensajeOperacion =
-      'El comprobante fue anulado correctamente.';
+    this.notificaciones.exito('El comprobante fue anulado correctamente.');
   }
 
   cancelarAnulacion(): void {

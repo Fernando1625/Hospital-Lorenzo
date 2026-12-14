@@ -1,5 +1,5 @@
 <section class="dashboard">
-  <!-- ENCABEZADO DEL DASHBOARD -->
+
   <div class="encabezado">
     <div>
       <h1>Panel principal</h1>
@@ -7,7 +7,8 @@
       @if (usuarioActual(); as usuario) {
         <p>
           Bienvenido,
-          {{ usuario.nombres }} {{ usuario.apellidos }}. Resumen general del sistema hospitalario.
+          {{ usuario.nombres }} {{ usuario.apellidos }}.
+          Resumen general del sistema hospitalario.
         </p>
       } @else {
         <p>Resumen general del sistema hospitalario.</p>
@@ -15,189 +16,218 @@
     </div>
   </div>
 
-  <!-- INDICADORES GENERALES -->
   <div class="estadisticas">
-    <!-- Pacientes -->
-    <div class="tarjeta">
-      <span>Pacientes registrados</span>
-      <h2>{{ totalPacientes() }}</h2>
 
-      <p>{{ pacientesActivos() }} activos</p>
-    </div>
+    @if (puedeAcceder('pacientes')) {
+      <div class="tarjeta">
+        <span>Pacientes registrados</span>
+        <h2>{{ totalPacientes() }}</h2>
+        <p>{{ pacientesActivos() }} activos</p>
+      </div>
+    }
 
-    <!-- Médicos -->
-    <div class="tarjeta">
-      <span>Médicos activos</span>
-      <h2>{{ medicosActivos() }}</h2>
+    @if (puedeAcceder('medicos')) {
+      <div class="tarjeta">
+        <span>Médicos activos</span>
+        <h2>{{ medicosActivos() }}</h2>
+        <p>De {{ totalMedicos() }} registrados</p>
+      </div>
+    }
 
-      <p>De {{ totalMedicos() }} registrados</p>
-    </div>
+    @if (puedeAcceder('citas')) {
+      <div class="tarjeta">
+        <span>Citas programadas</span>
+        <h2>{{ citasProgramadas() }}</h2>
+        <p>De {{ totalCitas() }} citas registradas</p>
+      </div>
+    }
 
-    <!-- Citas -->
-    <div class="tarjeta">
-      <span>Citas programadas</span>
-      <h2>{{ citasProgramadas() }}</h2>
+    @if (puedeAcceder('facturacion')) {
+      <div class="tarjeta">
+        <span>Facturas pendientes</span>
+        <h2>{{ facturasPendientes() }}</h2>
+        <p>De {{ totalFacturas() }} comprobantes</p>
+      </div>
+    }
 
-      <p>De {{ totalCitas() }} citas registradas</p>
-    </div>
-
-    <!-- Facturación -->
-    <div class="tarjeta">
-      <span>Facturas pendientes</span>
-      <h2>{{ facturasPendientes() }}</h2>
-
-      <p>De {{ totalFacturas() }} comprobantes</p>
-    </div>
   </div>
 
-  <!-- RESÚMENES DE LOS MÓDULOS -->
   <div class="paneles">
-    <!-- Resumen de citas -->
-    <div class="panel">
-      <div class="panel-encabezado">
-        <h2>Resumen de citas médicas</h2>
-        <p>Distribución por estado</p>
+
+    @if (puedeAcceder('citas')) {
+
+      <div class="panel">
+
+        <div class="panel-encabezado">
+          <h2>Resumen de citas médicas</h2>
+          <p>Distribución por estado</p>
+        </div>
+
+        <div class="filas">
+
+          <div class="fila">
+            <span>Programadas</span>
+            <strong>{{ citasProgramadas() }}</strong>
+          </div>
+
+          <div class="fila">
+            <span>Confirmadas</span>
+            <strong>{{ citasConfirmadas() }}</strong>
+          </div>
+
+          <div class="fila">
+            <span>En atención</span>
+            <strong>{{ citasEnAtencion() }}</strong>
+          </div>
+
+          <div class="fila">
+            <span>Atendidas</span>
+            <strong>{{ citasAtendidas() }}</strong>
+          </div>
+
+          <div class="fila">
+            <span>Canceladas</span>
+            <strong>{{ citasCanceladas() }}</strong>
+          </div>
+
+          <div class="fila">
+            <span>No asistieron</span>
+            <strong>{{ citasNoAsistio() }}</strong>
+          </div>
+
+        </div>
+
+        <a routerLink="/citas" class="enlace-modulo">
+          Ver gestión de citas
+        </a>
+
       </div>
 
-      <div class="filas">
-        <div class="fila">
-          <span>Programadas</span>
-          <strong>{{ citasProgramadas() }}</strong>
+    }
+
+    @if (puedeAcceder('facturacion')) {
+
+      <div class="panel">
+
+        <div class="panel-encabezado">
+          <h2>Resumen de facturación</h2>
+          <p>Comprobantes internos de demostración</p>
         </div>
 
-        <div class="fila">
-          <span>Confirmadas</span>
-          <strong>{{ citasConfirmadas() }}</strong>
+        <div class="filas">
+
+          <div class="fila">
+            <span>Total de facturas</span>
+            <strong>{{ totalFacturas() }}</strong>
+          </div>
+
+          <div class="fila">
+            <span>Pagadas</span>
+            <strong class="valor-verde">
+              {{ facturasPagadas() }}
+            </strong>
+          </div>
+
+          <div class="fila">
+            <span>Pendientes</span>
+            <strong class="valor-amarillo">
+              {{ facturasPendientes() }}
+            </strong>
+          </div>
+
+          <div class="fila">
+            <span>Anuladas</span>
+            <strong class="valor-rojo">
+              {{ facturasAnuladas() }}
+            </strong>
+          </div>
+
         </div>
 
-        <div class="fila">
-          <span>En atención</span>
-          <strong>{{ citasEnAtencion() }}</strong>
+        <div class="importes">
+
+          <div>
+            <span>Importe pagado</span>
+            <strong class="valor-verde">
+              $ {{ montoPagado() | number:'1.2-2' }}
+            </strong>
+          </div>
+
+          <div>
+            <span>Importe pendiente</span>
+            <strong class="valor-amarillo">
+              $ {{ montoPendiente() | number:'1.2-2' }}
+            </strong>
+          </div>
+
         </div>
 
-        <div class="fila">
-          <span>Atendidas</span>
-          <strong>{{ citasAtendidas() }}</strong>
-        </div>
+        <a routerLink="/facturacion" class="enlace-modulo">
+          Ver gestión de facturación
+        </a>
 
-        <div class="fila">
-          <span>Canceladas</span>
-          <strong>{{ citasCanceladas() }}</strong>
-        </div>
-
-        <div class="fila">
-          <span>No asistieron</span>
-          <strong>{{ citasNoAsistio() }}</strong>
-        </div>
       </div>
 
-      @if (
-        usuarioActual()?.rol === 'Administrador' ||
-        usuarioActual()?.rol === 'Médico' ||
-        usuarioActual()?.rol === 'Recepción'
-      ) {
-        <a routerLink="/citas" class="enlace-modulo"> Ver gestión de citas </a>
-      }
-    </div>
+    }
 
-    <!-- Resumen de facturación -->
-    <div class="panel">
-      <div class="panel-encabezado">
-        <h2>Resumen de facturación</h2>
-        <p>Comprobantes internos de demostración</p>
-      </div>
-
-      <div class="filas">
-        <div class="fila">
-          <span>Total de facturas</span>
-          <strong>{{ totalFacturas() }}</strong>
-        </div>
-
-        <div class="fila">
-          <span>Pagadas</span>
-          <strong class="valor-verde">
-            {{ facturasPagadas() }}
-          </strong>
-        </div>
-
-        <div class="fila">
-          <span>Pendientes</span>
-          <strong class="valor-amarillo">
-            {{ facturasPendientes() }}
-          </strong>
-        </div>
-
-        <div class="fila">
-          <span>Anuladas</span>
-          <strong class="valor-rojo">
-            {{ facturasAnuladas() }}
-          </strong>
-        </div>
-      </div>
-
-      <div class="importes">
-        <div>
-          <span>Importe pagado</span>
-
-          <strong class="valor-verde"> $ {{ montoPagado() | number: '1.2-2' }} </strong>
-        </div>
-
-        <div>
-          <span>Importe pendiente</span>
-
-          <strong class="valor-amarillo"> $ {{ montoPendiente() | number: '1.2-2' }} </strong>
-        </div>
-      </div>
-
-      @if (usuarioActual()?.rol === 'Administrador' || usuarioActual()?.rol === 'Facturación') {
-        <a routerLink="/facturacion" class="enlace-modulo"> Ver gestión de facturación </a>
-      }
-    </div>
   </div>
 
-  <!-- ACCESOS DIRECTOS -->
-  @if (usuarioActual(); as usuario) {
+  @if (usuarioActual()) {
+
     <div class="panel accesos">
+
       <div class="panel-encabezado">
         <h2>Accesos rápidos</h2>
         <p>Ir a los módulos del hospital</p>
       </div>
 
       <div class="accesos-grid">
-        @if (
-          usuario.rol === 'Administrador' || usuario.rol === 'Médico' || usuario.rol === 'Recepción'
-        ) {
-          <a routerLink="/pacientes" class="acceso"> Pacientes </a>
+
+        @if (puedeAcceder('pacientes')) {
+          <a routerLink="/pacientes" class="acceso">
+            Pacientes
+          </a>
         }
 
-        @if (usuario.rol === 'Administrador' || usuario.rol === 'Recepción') {
-          <a routerLink="/medicos" class="acceso"> Médicos </a>
+        @if (puedeAcceder('medicos')) {
+          <a routerLink="/medicos" class="acceso">
+            Médicos
+          </a>
         }
 
-        @if (
-          usuario.rol === 'Administrador' || usuario.rol === 'Médico' || usuario.rol === 'Recepción'
-        ) {
-          <a routerLink="/citas" class="acceso"> Citas médicas </a>
+        @if (puedeAcceder('citas')) {
+          <a routerLink="/citas" class="acceso">
+            Citas médicas
+          </a>
         }
 
-        @if (usuario.rol === 'Administrador' || usuario.rol === 'Médico') {
-          <a routerLink="/historial" class="acceso"> Historial clínico </a>
+        @if (puedeAcceder('historial')) {
+          <a routerLink="/historial" class="acceso">
+            Historial clínico
+          </a>
         }
 
-        @if (usuario.rol === 'Administrador') {
-          <a routerLink="/usuarios" class="acceso"> Gestión de usuarios </a>
+        @if (puedeAcceder('usuarios')) {
+          <a routerLink="/usuarios" class="acceso">
+            Gestión de usuarios
+          </a>
         }
 
-        @if (usuario.rol === 'Administrador' || usuario.rol === 'Facturación') {
-          <a routerLink="/facturacion" class="acceso"> Facturación </a>
+        @if (puedeAcceder('facturacion')) {
+          <a routerLink="/facturacion" class="acceso">
+            Facturación
+          </a>
         }
+
       </div>
+
     </div>
+
   }
 
-  <!-- NOTA DEL PROTOTIPO -->
   <p class="nota">
-    Los indicadores utilizan los registros disponibles en memoria. Los datos y operaciones de
-    facturación son de demostración.
+    Los indicadores utilizan los registros disponibles en memoria.
+    Los datos y operaciones de facturación son de demostración.
   </p>
+
 </section>

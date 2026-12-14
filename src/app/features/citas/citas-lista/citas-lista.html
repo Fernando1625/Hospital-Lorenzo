@@ -108,17 +108,31 @@
               </td>
 
               <td>
-                <span
-                  class="estado"
-                  [class.programada]="cita.estado === 'Programada'"
-                  [class.confirmada]="cita.estado === 'Confirmada'"
-                  [class.atendida]="cita.estado === 'Atendida'"
-                  [class.cancelada]="cita.estado === 'Cancelada'"
-                  [class.en-atencion]="cita.estado === 'En atención'"
-                  [class.no-asistio]="cita.estado === 'No asistió'"
-                >
-                  {{ cita.estado }}
-                </span>
+                @switch (cita.estado) {
+                  @case ('Programada') {
+                    <span class="estado programada"> Programada </span>
+                  }
+
+                  @case ('Confirmada') {
+                    <span class="estado confirmada"> Confirmada </span>
+                  }
+
+                  @case ('En atención') {
+                    <span class="estado en-atencion"> En atención </span>
+                  }
+
+                  @case ('Atendida') {
+                    <span class="estado atendida"> Atendida </span>
+                  }
+
+                  @case ('Cancelada') {
+                    <span class="estado cancelada"> Cancelada </span>
+                  }
+
+                  @case ('No asistió') {
+                    <span class="estado no-asistio"> No asistió </span>
+                  }
+                }
               </td>
 
               <td>
@@ -153,7 +167,20 @@
             </tr>
           } @empty {
             <tr>
-              <td colspan="6" class="sin-resultados">No se encontraron citas médicas.</td>
+              <td colspan="7" class="sin-resultados">
+                <div class="estado-vacio">
+                  <div class="estado-vacio-icono" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+                      <circle cx="10" cy="10" r="6" />
+                      <path d="m14.5 14.5 5 5" />
+                    </svg>
+                  </div>
+
+                  <h3>No se encontraron citas médicas</h3>
+
+                  <p>Revise los filtros seleccionados o programe una nueva cita médica.</p>
+                </div>
+              </td>
             </tr>
           }
         </tbody>

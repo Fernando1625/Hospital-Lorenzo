@@ -1,16 +1,29 @@
-<!-- Contenedor general del sistema hospitalario -->
 <div class="layout">
-  <!-- Barra superior -->
-  <app-navbar></app-navbar>
 
-  <!-- Área principal: menú lateral + contenido -->
+  <app-navbar
+    [menuAbierto]="menuAbierto()"
+    (alternarMenu)="alternarMenu()">
+  </app-navbar>
+
   <div class="layout-cuerpo">
-    <!-- Menú lateral -->
-    <app-sidebar></app-sidebar>
 
-    <!-- Contenido del módulo seleccionado -->
+    <div
+      id="menu-lateral"
+      class="menu-lateral"
+      [class.menu-abierto]="menuAbierto()">
+
+      <app-sidebar></app-sidebar>
+
+    </div>
+
     <main class="layout-contenido">
+
       <router-outlet></router-outlet>
+
     </main>
+
   </div>
+
 </div>
+
+<app-notificaciones></app-notificaciones>

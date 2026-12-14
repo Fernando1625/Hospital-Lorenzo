@@ -1,14 +1,13 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, signal, computed } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DecimalPipe } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 
 import { PacientesService } from '../../../core/services/pacientes';
-
 import { FacturasService } from '../../../core/services/facturas';
 import { HistorialService } from '../../../core/services/historial';
+import { NotificacionesService } from '../../../core/services/notificaciones';
 
-// Estructura temporal para editar conceptos
 interface ConceptoEditable {
   id: number;
   descripcion: string;
@@ -27,37 +26,31 @@ export class FacturaFormulario {
   private pacientesService = inject(PacientesService);
   private facturasService = inject(FacturasService);
   private historialService = inject(HistorialService);
+  private notificaciones = inject(NotificacionesService);
   private router = inject(Router);
 
-  // Pacientes registrados en el sistema
   readonly pacientes = this.pacientesService.pacientes;
 
-  // Paciente seleccionado
   pacienteId: number | null = null;
-  // Atención médica seleccionada
   atencionId: number | null = null;
 
-  // Conceptos de la factura
-  conceptos: ConceptoEditable[] = [
+  readonly conceptos = signal<ConceptoEditable[]>([
     {
       id: 1,
       descripcion: '',
       cantidad: 1,
       precioUnitario: 0,
     },
-  ];
+  ]);
 
   private siguienteId = 2;
 
-  // Mensajes de validación
   mensajeError = '';
 
-  // Seleccionar únicamente pacientes activos
   get pacientesActivos() {
     return this.pacientes().filter((paciente) => paciente.estado);
   }
 
-  // Consultar la información del paciente elegido
   get pacienteSeleccionado() {
     if (this.pacienteId === null) {
       return undefined;
@@ -66,7 +59,6 @@ export class FacturaFormulario {
     return this.pacientesService.obtenerPacientePorId(this.pacienteId);
   }
 
-  // Consultar las atenciones disponibles del paciente
   get atencionesDisponibles() {
     if (this.pacienteId === null) {
       return [];
@@ -88,12 +80,10 @@ export class FacturaFormulario {
       .sort((a, b) => b.fechaAtencion.localeCompare(a.fechaAtencion));
   }
 
-  // Limpiar la atención seleccionada al cambiar de paciente
   cambiarPaciente(): void {
     this.atencionId = null;
   }
 
-  // Mostrar la fecha de atención en formato día/mes/año
   formatearFecha(fecha: string): string {
     const [anio, mes, dia] = fecha.split('-');
 
@@ -104,83 +94,101 @@ export class FacturaFormulario {
     return `${dia}/${mes}/${anio}`;
   }
 
-  // Agregar un concepto nuevo
   agregarConcepto(): void {
-    this.conceptos.push({
-      id: this.siguienteId++,
-      descripcion: '',
-      cantidad: 1,
-      precioUnitario: 0,
-    });
+    this.conceptos.update((conceptos) => [
+      ...conceptos,
+      {
+        id: this.siguienteId++,
+        descripcion: '',
+        cantidad: 1,
+        precioUnitario: 0,
+      },
+    ]);
   }
 
-  // Quitar un concepto
   eliminarConcepto(id: number): void {
-    // Mantener al menos una fila de conceptos
-    if (this.conceptos.length <= 1) {
+    if (this.conceptos().length <= 1) {
       return;
     }
 
-    this.conceptos = this.conceptos.filter((concepto) => concepto.id !== id);
+    this.conceptos.update((conceptos) => conceptos.filter((concepto) => concepto.id !== id));
   }
 
-  // Subtotal de un concepto
+  actualizarDescripcion(id: number, valor: string): void {
+    this.conceptos.update((conceptos) =>
+      conceptos.map((concepto) =>
+        concepto.id === id ? { ...concepto, descripcion: valor } : concepto,
+      ),
+    );
+  }
+
+  actualizarCantidad(id: number, evento: Event): void {
+    const campo = evento.target as HTMLInputElement;
+
+    const cantidad = Number.isFinite(campo.valueAsNumber) ? campo.valueAsNumber : 0;
+
+    this.conceptos.update((conceptos) =>
+      conceptos.map((concepto) => (concepto.id === id ? { ...concepto, cantidad } : concepto)),
+    );
+  }
+
+  actualizarPrecio(id: number, evento: Event): void {
+    const campo = evento.target as HTMLInputElement;
+
+    const precioUnitario = Number.isFinite(campo.valueAsNumber) ? campo.valueAsNumber : 0;
+
+    this.conceptos.update((conceptos) =>
+      conceptos.map((concepto) =>
+        concepto.id === id ? { ...concepto, precioUnitario } : concepto,
+      ),
+    );
+  }
+
   calcularSubtotal(concepto: ConceptoEditable): number {
-    if (
-      !Number.isFinite(concepto.cantidad) ||
-      !Number.isFinite(concepto.precioUnitario) ||
-      concepto.cantidad <= 0 ||
-      concepto.precioUnitario <= 0
-    ) {
+    const cantidad = concepto.cantidad;
+    const precio = concepto.precioUnitario;
+
+    if (!Number.isInteger(cantidad) || !Number.isFinite(precio) || cantidad <= 0 || precio <= 0) {
       return 0;
     }
 
-    return Math.round(concepto.cantidad * concepto.precioUnitario * 100) / 100;
+    const precioCentavos = Math.round(precio * 100);
+
+    return (cantidad * precioCentavos) / 100;
   }
 
-  // Suma provisional de conceptos, sin impuestos
-  get subtotalGeneral(): number {
-    const centavos = this.conceptos.reduce(
+  readonly subtotalGeneral = computed(() => {
+    const centavos = this.conceptos().reduce(
       (total, concepto) => total + Math.round(this.calcularSubtotal(concepto) * 100),
       0,
     );
 
     return centavos / 100;
-  }
+  });
 
-  // Total referencial
-  get totalGeneral(): number {
-    return this.subtotalGeneral;
-  }
+  readonly totalGeneral = computed(() => this.subtotalGeneral());
 
-  // Registrar factura
   guardarFactura(): void {
     this.mensajeError = '';
 
-    // Verificar que se haya elegido un paciente
     if (
       this.pacienteId === null ||
       !this.pacienteSeleccionado ||
       !this.pacienteSeleccionado.estado
     ) {
-      this.mensajeError = 'Seleccione un paciente activo.';
+      this.mostrarError('Seleccione un paciente activo.');
       return;
     }
 
-    // Verificar que la atención seleccionada siga disponible
     if (
       this.atencionId !== null &&
       !this.atencionesDisponibles.some((atencion) => atencion.id === this.atencionId)
     ) {
-      this.mensajeError =
-        'La atención seleccionada no está disponible para este paciente ' +
-        'o ya tiene una factura asociada.';
-
+      this.mostrarError('La atención seleccionada no está disponible para este paciente.');
       return;
     }
 
-    // Validar los conceptos antes de registrar
-    const conceptosValidos = this.conceptos.every(
+    const conceptosValidos = this.conceptos().every(
       (concepto) =>
         concepto.descripcion.trim().length > 0 &&
         Number.isInteger(concepto.cantidad) &&
@@ -189,23 +197,22 @@ export class FacturaFormulario {
         concepto.precioUnitario > 0 &&
         Number.isSafeInteger(Math.round(concepto.precioUnitario * 100)) &&
         Math.abs(concepto.precioUnitario * 100 - Math.round(concepto.precioUnitario * 100)) <
-          0.000001,
+          0.000001 &&
+        Number.isSafeInteger(concepto.cantidad * Math.round(concepto.precioUnitario * 100)),
     );
 
     if (!conceptosValidos) {
-      this.mensajeError =
-        'Complete todos los conceptos. La cantidad debe ' +
-        'ser un entero positivo y el precio debe tener ' +
-        'como máximo dos decimales.';
+      this.mostrarError(
+        'Complete todos los conceptos con cantidades enteras positivas y precios válidos.',
+      );
       return;
     }
 
-    // Registrar utilizando el servicio
     const registrado = this.facturasService.registrarFactura({
       pacienteId: this.pacienteId,
       atencionId: this.atencionId,
 
-      detalles: this.conceptos.map((concepto) => ({
+      detalles: this.conceptos().map((concepto) => ({
         descripcion: concepto.descripcion.trim(),
         cantidad: concepto.cantidad,
         precioUnitario: concepto.precioUnitario,
@@ -213,11 +220,17 @@ export class FacturaFormulario {
     });
 
     if (!registrado) {
-      this.mensajeError = 'No se pudo registrar el comprobante. ' + 'Revise los datos ingresados.';
+      this.mostrarError('No se pudo registrar el comprobante. Revise los datos ingresados.');
       return;
     }
 
-    // Regresar al listado de facturas
+    this.notificaciones.exito('La factura fue registrada correctamente.');
+
     this.router.navigate(['/facturacion']);
+  }
+
+  private mostrarError(mensaje: string): void {
+    this.mensajeError = mensaje;
+    this.notificaciones.error(mensaje);
   }
 }

@@ -172,7 +172,7 @@ export class FacturasService {
         detalle.precioUnitario > 0 &&
         Math.abs(detalle.precioUnitario * 100 - Math.round(detalle.precioUnitario * 100)) <
           0.000001 &&
-        Number.isSafeInteger(detalle.precioUnitario * 100) &&
+        Number.isSafeInteger(Math.round(detalle.precioUnitario * 100)) &&
         Number.isSafeInteger(detalle.cantidad * Math.round(detalle.precioUnitario * 100)),
     );
 

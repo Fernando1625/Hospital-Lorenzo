@@ -74,7 +74,20 @@
             </tr>
           } @empty {
             <tr>
-              <td colspan="5" class="sin-resultados">No se encontraron pacientes.</td>
+              <td colspan="5" class="sin-resultados">
+                <div class="estado-vacio">
+                  <div class="estado-vacio-icono" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+                      <circle cx="10" cy="10" r="6" />
+                      <path d="m14.5 14.5 5 5" />
+                    </svg>
+                  </div>
+
+                  <h3>No se encontraron pacientes</h3>
+
+                  <p>Busque un paciente registrado para consultar su historial clínico.</p>
+                </div>
+              </td>
             </tr>
           }
         </tbody>
