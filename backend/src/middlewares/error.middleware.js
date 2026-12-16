@@ -1,4 +1,5 @@
 import { AppError } from '../errors/app.error.js';
+import { transformarErrorPostgreSQL } from '../database/database.error.js';
 
 export const manejarError = (error, _req, res, next) => {
     if (res.headersSent) {
@@ -29,20 +30,24 @@ export const manejarError = (error, _req, res, next) => {
         });
     }
 
+    const errorControlado = transformarErrorPostgreSQL(error);
+
     if (
-        error instanceof AppError &&
-        Number.isInteger(error.estadoHttp) &&
-        error.estadoHttp >= 400 &&
-        error.estadoHttp < 500
+        errorControlado instanceof AppError &&
+        Number.isInteger(errorControlado.estadoHttp) &&
+        errorControlado.estadoHttp >= 400 &&
+        errorControlado.estadoHttp < 500
     ) {
-        return res.status(error.estadoHttp).json({
+        return res.status(errorControlado.estadoHttp).json({
             exito: false,
-            mensaje: error.message,
-            codigo: error.codigo
+            mensaje: errorControlado.message,
+            codigo: errorControlado.codigo
         });
     }
 
-    if (error instanceof AppError && error.estadoHttp === 503) {
+    if (errorControlado instanceof AppError && errorControlado.estadoHttp === 503) {
+        console.error('[SERVICIO_NO_DISPONIBLE] Error de disponibilidad');
+
         return res.status(503).json({
             exito: false,
             mensaje: 'Servicio temporalmente no disponible',
