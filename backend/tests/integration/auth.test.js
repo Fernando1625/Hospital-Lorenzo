@@ -194,3 +194,130 @@ test('Limita los intentos excesivos de inicio de sesion', async () => {
 
     assert.equal(respuesta.status, 429);
 });
+
+const crearUsuarioSimulado = rol => ({
+    id: 1,
+    sesion_id: '1',
+    nombres: 'Usuario',
+    apellidos: 'Prueba',
+    nombre_usuario: 'usuario_prueba',
+    correo: 'usuario@example.com',
+    rol,
+    estado: true
+});
+
+const generarTokenPrueba = () => {
+    return generarAccessToken(1, 1, new Date(Date.now() + 3600000));
+};
+
+test('Usuarios requiere autenticacion', async () => {
+    const respuesta = await fetch(`${urlBase}/api/v1/usuarios`);
+
+    const cuerpo = await respuesta.json();
+
+    assert.equal(respuesta.status, 401);
+    assert.equal(cuerpo.codigo, 'AUTENTICACION_REQUERIDA');
+});
+
+test('Usuarios rechaza roles no autorizados', async contexto => {
+    contexto.mock.method(pool, 'query', async () => ({
+        rows: [crearUsuarioSimulado('Recepción')]
+    }));
+
+    const respuesta = await fetch(`${urlBase}/api/v1/usuarios`, {
+        headers: {
+            Authorization: `Bearer ${generarTokenPrueba()}`
+        }
+    });
+
+    const cuerpo = await respuesta.json();
+
+    assert.equal(respuesta.status, 403);
+    assert.equal(cuerpo.codigo, 'ACCESO_DENEGADO');
+});
+
+test('Usuarios rechaza identificadores invalidos', async contexto => {
+    const consulta = contexto.mock.method(pool, 'query', async () => ({
+        rows: [crearUsuarioSimulado('Administrador')]
+    }));
+
+    const respuesta = await fetch(`${urlBase}/api/v1/usuarios/-1`, {
+        headers: {
+            Authorization: `Bearer ${generarTokenPrueba()}`
+        }
+    });
+
+    const cuerpo = await respuesta.json();
+
+    assert.equal(respuesta.status, 422);
+    assert.equal(cuerpo.codigo, 'DATOS_INVALIDOS');
+    assert.equal(consulta.mock.callCount(), 1);
+});
+
+test('Usuarios rechaza paginacion invalida', async contexto => {
+    const consulta = contexto.mock.method(pool, 'query', async () => ({
+        rows: [crearUsuarioSimulado('Administrador')]
+    }));
+
+    const respuesta = await fetch(`${urlBase}/api/v1/usuarios?limite=101`, {
+        headers: {
+            Authorization: `Bearer ${generarTokenPrueba()}`
+        }
+    });
+
+    const cuerpo = await respuesta.json();
+
+    assert.equal(respuesta.status, 422);
+    assert.equal(cuerpo.codigo, 'DATOS_INVALIDOS');
+    assert.equal(consulta.mock.callCount(), 1);
+});
+
+test('Usuarios devuelve una lista paginada sin credenciales', async contexto => {
+    contexto.mock.method(pool, 'query', async sql => {
+        if (sql.includes('FROM public.sesiones')) {
+            return {
+                rows: [crearUsuarioSimulado('Administrador')]
+            };
+        }
+
+        if (sql.includes('COUNT(*)')) {
+            return {
+                rows: [{ total: 1 }]
+            };
+        }
+
+        if (sql.includes('FROM public.usuarios') && sql.includes('LIMIT')) {
+            return {
+                rows: [
+                    {
+                        id: 2,
+                        nombres: 'Maria',
+                        apellidos: 'Prueba',
+                        nombreUsuario: 'recepcion_prueba',
+                        correo: 'recepcion@example.com',
+                        rol: 'Recepción',
+                        estado: true
+                    }
+                ]
+            };
+        }
+
+        throw new Error('Consulta no prevista en la prueba');
+    });
+
+    const respuesta = await fetch(`${urlBase}/api/v1/usuarios`, {
+        headers: {
+            Authorization: `Bearer ${generarTokenPrueba()}`
+        }
+    });
+
+    const cuerpo = await respuesta.json();
+
+    assert.equal(respuesta.status, 200);
+    assert.equal(cuerpo.datos.usuarios.length, 1);
+    assert.equal(cuerpo.datos.paginacion.total, 1);
+
+    assert.equal(cuerpo.datos.usuarios[0].contrasena_hash, undefined);
+
+    assert.equal(cuerpo.datos.usuarios[0].token_hash, undefined);
+});
