@@ -1,0 +1,43 @@
+# Dependencias
+node_modules/
+
+# Variables de entorno
+.env
+.env.*
+!.env.example
+
+# Registros de ejecucion
+logs/
+*.log
+
+# Pruebas y cobertura
+coverage/
+
+# Archivos temporales
+tmp/
+temp/
+
+# Archivos generados
+dist/
+build/
+
+# Certificados y claves privadas
+*.p12
+*.pfx
+*.pem
+*.key
+*.crt
+
+# Respaldos de base de datos
+*.backup
+*.dump
+*.bak
+*.sql.gz
+
+# Documentos generados y almacenamiento local
+uploads/
+storage/
+
+# Archivos del sistema operativo
+.DS_Store
+Thumbs.db

@@ -1,0 +1,9 @@
+export class AppError extends Error {
+    constructor(mensaje, estadoHttp = 500, codigo = 'ERROR_INTERNO') {
+        super(mensaje);
+
+        this.name = 'AppError';
+        this.estadoHttp = estadoHttp;
+        this.codigo = codigo;
+    }
+}
