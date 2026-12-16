@@ -13,7 +13,8 @@
         "test": "node --test",
         "test:watch": "node --test --watch",
         "db:check": "node scripts/verificar-conexion.js",
-        "db:transactions": "node scripts/verificar-transacciones.js"
+        "db:transactions": "node scripts/verificar-transacciones.js",
+        "admin:create": "node scripts/crear-administrador.js"
     },
     "keywords": [],
     "author": "",

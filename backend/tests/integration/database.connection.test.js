@@ -15,7 +15,13 @@ Object.assign(process.env, {
     DB_IDLE_TIMEOUT_MS: '30000',
     DB_CONNECTION_TIMEOUT_MS: '5000',
     APP_TIMEZONE: 'America/Guayaquil',
-    CORS_ORIGIN: 'http://localhost:4200'
+    CORS_ORIGIN: 'http://localhost:4200',
+    JWT_ACCESS_SECRET: 'ab'.repeat(64),
+    JWT_ACCESS_TTL_SECONDS: '900',
+    AUTH_SESSION_TTL_SECONDS: '28800',
+    JWT_ISSUER: 'hospital-lorenzo-backend',
+    JWT_AUDIENCE: 'hospital-lorenzo-clientes',
+    BCRYPT_ROUNDS: '12'
 });
 
 const { pool } = await import('../../src/database/pool.js');
