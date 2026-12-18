@@ -500,3 +500,439 @@ test('Paciente inexistente devuelve codigo 404', async contexto => {
 
     assert.equal(cuerpo.codigo, 'PACIENTE_NO_ENCONTRADO');
 });
+
+const medicoPrueba = {
+    id: 50,
+    usuarioId: null,
+    cedula: '0700000003',
+    nombres: 'Carlos Andres',
+    apellidos: 'Medico Prueba',
+    telefono: '0900000001',
+    correo: 'medico@example.com',
+    especialidades: ['Cardiologia'],
+    especialidadIds: [1],
+    estado: true
+};
+
+const especialidadPrueba = {
+    id: 1,
+    nombre: 'Cardiologia',
+    estado: true
+};
+
+const datosMedicoPrueba = {
+    cedula: medicoPrueba.cedula,
+    nombres: medicoPrueba.nombres,
+    apellidos: medicoPrueba.apellidos,
+    telefono: medicoPrueba.telefono,
+    correo: medicoPrueba.correo,
+    especialidadIds: [1]
+};
+
+const solicitudMedica = async (ruta, metodo = 'GET', datos) => {
+    const respuesta = await fetch(`${urlBase}/api/v1${ruta}`, {
+        method: metodo,
+        headers: {
+            Authorization: `Bearer ${generarTokenPrueba()}`,
+            'Content-Type': 'application/json'
+        },
+        body: datos === undefined ? undefined : JSON.stringify(datos)
+    });
+
+    return {
+        estado: respuesta.status,
+        cuerpo: await respuesta.json()
+    };
+};
+
+const simularConsultaMedica = (contexto, rol, resolver) => {
+    return contexto.mock.method(pool, 'query', async (sql, parametros) => {
+        if (sql.includes('FROM public.sesiones')) {
+            return {
+                rows: [crearUsuarioSimulado(rol)]
+            };
+        }
+
+        if (resolver) {
+            return resolver(sql, parametros);
+        }
+
+        throw new Error('Consulta no prevista');
+    });
+};
+
+for (const ruta of ['/medicos', '/especialidades']) {
+    test(`${ruta} requiere autenticacion`, async () => {
+        const respuesta = await fetch(`${urlBase}/api/v1${ruta}`);
+
+        const cuerpo = await respuesta.json();
+
+        assert.equal(respuesta.status, 401);
+        assert.equal(cuerpo.codigo, 'AUTENTICACION_REQUERIDA');
+
+        assert.equal(respuesta.headers.get('cache-control'), 'no-store');
+    });
+}
+
+for (const caso of [
+    {
+        nombre: 'Facturacion no puede consultar medicos',
+        rol: 'Facturación',
+        ruta: '/medicos',
+        metodo: 'GET'
+    },
+    {
+        nombre: 'Medico no puede consultar el modulo de medicos',
+        rol: 'Médico',
+        ruta: '/medicos',
+        metodo: 'GET'
+    },
+    {
+        nombre: 'Recepcion no puede registrar especialidades',
+        rol: 'Recepción',
+        ruta: '/especialidades',
+        metodo: 'POST',
+        datos: { nombre: 'Neurologia' }
+    },
+    {
+        nombre: 'Recepcion no puede vincular usuarios',
+        rol: 'Recepción',
+        ruta: '/medicos/50/usuario',
+        metodo: 'PATCH',
+        datos: { usuarioId: 2 }
+    }
+]) {
+    test(caso.nombre, async contexto => {
+        simularConsultaMedica(contexto, caso.rol);
+
+        const resultado = await solicitudMedica(caso.ruta, caso.metodo, caso.datos);
+
+        assert.equal(resultado.estado, 403);
+        assert.equal(resultado.cuerpo.codigo, 'ACCESO_DENEGADO');
+    });
+}
+
+for (const caso of [
+    {
+        nombre: 'Rechaza un identificador de medico invalido',
+        ruta: '/medicos/-1',
+        metodo: 'GET'
+    },
+    {
+        nombre: 'Rechaza filtros incorrectos de medicos',
+        ruta: '/medicos?estado=eliminado',
+        metodo: 'GET'
+    },
+    {
+        nombre: 'Rechaza especialidades duplicadas al registrar medico',
+        ruta: '/medicos',
+        metodo: 'POST',
+        datos: {
+            ...datosMedicoPrueba,
+            especialidadIds: [1, 1]
+        }
+    },
+    {
+        nombre: 'Rechaza una especialidad sin nombre',
+        ruta: '/especialidades',
+        metodo: 'POST',
+        datos: { nombre: '' }
+    }
+]) {
+    test(caso.nombre, async contexto => {
+        simularConsultaMedica(contexto, 'Administrador');
+
+        const resultado = await solicitudMedica(caso.ruta, caso.metodo, caso.datos);
+
+        assert.equal(resultado.estado, 422);
+        assert.equal(resultado.cuerpo.codigo, 'DATOS_INVALIDOS');
+    });
+}
+
+test('Permite consultar medicos con paginacion', async contexto => {
+    simularConsultaMedica(contexto, 'Recepción', (sql, parametros) => {
+        if (sql.includes('FROM public.medicos m')) {
+            assert.equal(parametros[0], 'Carlos');
+            assert.equal(parametros[1], 'activo');
+
+            if (sql.includes('COUNT(*)')) {
+                return {
+                    rows: [{ total: 1 }]
+                };
+            }
+
+            assert.equal(parametros[2], 10);
+            assert.equal(parametros[3], 0);
+
+            return {
+                rows: [medicoPrueba]
+            };
+        }
+
+        throw new Error('Consulta no prevista');
+    });
+
+    const resultado = await solicitudMedica('/medicos?buscar=Carlos&estado=activo');
+
+    assert.equal(resultado.estado, 200);
+
+    assert.deepEqual(resultado.cuerpo.datos.medicos, [medicoPrueba]);
+
+    assert.equal(resultado.cuerpo.datos.paginacion.total, 1);
+});
+
+test('Permite consultar el catalogo de especialidades', async contexto => {
+    simularConsultaMedica(contexto, 'Administrador', sql => {
+        if (sql.includes('FROM public.especialidades')) {
+            return {
+                rows: [especialidadPrueba]
+            };
+        }
+
+        throw new Error('Consulta no prevista');
+    });
+
+    const resultado = await solicitudMedica('/especialidades');
+
+    assert.equal(resultado.estado, 200);
+
+    assert.deepEqual(resultado.cuerpo.datos, [especialidadPrueba]);
+});
+
+for (const caso of [
+    {
+        ruta: '/medicos/999999',
+        tabla: 'FROM public.medicos m',
+        codigo: 'MEDICO_NO_ENCONTRADO'
+    },
+    {
+        ruta: '/especialidades/999999',
+        tabla: 'FROM public.especialidades',
+        codigo: 'ESPECIALIDAD_NO_ENCONTRADA'
+    }
+]) {
+    test(`${caso.ruta} devuelve 404`, async contexto => {
+        simularConsultaMedica(contexto, 'Administrador', sql => {
+            if (sql.includes(caso.tabla)) {
+                return { rows: [] };
+            }
+
+            throw new Error('Consulta no prevista');
+        });
+
+        const resultado = await solicitudMedica(caso.ruta);
+
+        assert.equal(resultado.estado, 404);
+
+        assert.equal(resultado.cuerpo.codigo, caso.codigo);
+    });
+}
+
+const simularTransaccionMedica = (contexto, resolver) => {
+    const consultas = [];
+
+    const cliente = {
+        query: async (sql, parametros) => {
+            const consulta = sql.trim();
+
+            consultas.push(consulta);
+
+            if (consulta.startsWith('BEGIN')) {
+                return {
+                    command: 'BEGIN',
+                    rows: []
+                };
+            }
+
+            if (consulta === 'COMMIT' || consulta === 'ROLLBACK') {
+                return {
+                    command: consulta,
+                    rows: []
+                };
+            }
+
+            if (consulta.includes('pg_advisory_xact_lock')) {
+                return { rows: [] };
+            }
+
+            if (
+                consulta.includes('FROM public.usuarios u') &&
+                consulta.includes('FOR UPDATE OF u')
+            ) {
+                return {
+                    rows: [crearUsuarioSimulado('Administrador')]
+                };
+            }
+
+            if (consulta.includes('FROM public.sesiones')) {
+                return {
+                    rows: [crearUsuarioSimulado('Administrador')]
+                };
+            }
+
+            return resolver(consulta, parametros);
+        },
+
+        release: contexto.mock.fn()
+    };
+
+    contexto.mock.method(pool, 'connect', async () => cliente);
+
+    return {
+        consultas,
+        cliente
+    };
+};
+
+test('Registra un medico y confirma su transaccion', async contexto => {
+    simularConsultaMedica(contexto, 'Administrador');
+
+    const { consultas, cliente } = simularTransaccionMedica(contexto, (sql, parametros) => {
+        if (sql.includes('FROM public.especialidades')) {
+            return {
+                rows: [especialidadPrueba]
+            };
+        }
+
+        if (sql.includes('INSERT INTO public.medicos (')) {
+            return {
+                rows: [{ id: 50 }]
+            };
+        }
+
+        if (
+            sql.includes('UPDATE public.medicos_especialidades') ||
+            sql.includes('INSERT INTO public.medicos_especialidades')
+        ) {
+            assert.deepEqual(parametros, [50, [1]]);
+
+            return { rows: [] };
+        }
+
+        if (sql.includes('INSERT INTO public.auditoria')) {
+            assert.equal(parametros[1], 'CREAR_MEDICO');
+
+            return { rows: [] };
+        }
+
+        if (sql.includes('FROM public.medicos m')) {
+            return {
+                rows: [medicoPrueba]
+            };
+        }
+
+        throw new Error('Consulta no prevista');
+    });
+
+    const resultado = await solicitudMedica('/medicos', 'POST', datosMedicoPrueba);
+
+    assert.equal(resultado.estado, 201);
+    assert.equal(resultado.cuerpo.datos.id, 50);
+    assert.ok(consultas.includes('COMMIT'));
+    assert.ok(!consultas.includes('ROLLBACK'));
+    assert.equal(cliente.release.mock.callCount(), 1);
+});
+
+test('Rechaza el registro con especialidades inactivas', async contexto => {
+    simularConsultaMedica(contexto, 'Administrador');
+
+    const { consultas, cliente } = simularTransaccionMedica(contexto, sql => {
+        if (sql.includes('FROM public.especialidades')) {
+            return {
+                rows: [
+                    {
+                        ...especialidadPrueba,
+                        estado: false
+                    }
+                ]
+            };
+        }
+
+        throw new Error('Consulta no prevista');
+    });
+
+    const resultado = await solicitudMedica('/medicos', 'POST', datosMedicoPrueba);
+
+    assert.equal(resultado.estado, 409);
+
+    assert.equal(resultado.cuerpo.codigo, 'ESPECIALIDAD_INACTIVA');
+
+    assert.ok(consultas.includes('ROLLBACK'));
+    assert.ok(!consultas.includes('COMMIT'));
+
+    assert.ok(!consultas.some(sql => sql.includes('INSERT INTO public.medicos (')));
+
+    assert.equal(cliente.release.mock.callCount(), 1);
+});
+
+test('Impide desactivar un medico con citas pendientes', async contexto => {
+    simularConsultaMedica(contexto, 'Administrador');
+
+    const { consultas } = simularTransaccionMedica(contexto, sql => {
+        if (sql.includes('FROM public.medicos') && sql.includes('FOR UPDATE')) {
+            return {
+                rows: [medicoPrueba]
+            };
+        }
+
+        if (sql.includes('FROM public.medicos m')) {
+            return {
+                rows: [medicoPrueba]
+            };
+        }
+
+        if (sql.includes('FROM public.citas')) {
+            return {
+                rows: [{ existe: true }]
+            };
+        }
+
+        throw new Error('Consulta no prevista');
+    });
+
+    const resultado = await solicitudMedica('/medicos/50/estado', 'PATCH', { estado: false });
+
+    assert.equal(resultado.estado, 409);
+
+    assert.equal(resultado.cuerpo.codigo, 'MEDICO_CON_CITAS_PENDIENTES');
+
+    assert.ok(consultas.includes('ROLLBACK'));
+
+    assert.ok(!consultas.some(sql => sql.includes('UPDATE public.medicos')));
+});
+
+test('Impide desactivar especialidades con medicos activos', async contexto => {
+    simularConsultaMedica(contexto, 'Administrador');
+
+    const { consultas } = simularTransaccionMedica(contexto, sql => {
+        if (sql.includes('FROM public.especialidades')) {
+            return {
+                rows: [especialidadPrueba]
+            };
+        }
+
+        if (sql.includes('FROM public.citas')) {
+            return {
+                rows: [{ existe: false }]
+            };
+        }
+
+        if (sql.includes('FROM public.medicos_especialidades')) {
+            return {
+                rows: [{ existe: true }]
+            };
+        }
+
+        throw new Error('Consulta no prevista');
+    });
+
+    const resultado = await solicitudMedica('/especialidades/1/estado', 'PATCH', { estado: false });
+
+    assert.equal(resultado.estado, 409);
+
+    assert.equal(resultado.cuerpo.codigo, 'ESPECIALIDAD_CON_MEDICOS_ACTIVOS');
+
+    assert.ok(consultas.includes('ROLLBACK'));
+
+    assert.ok(!consultas.some(sql => sql.includes('UPDATE public.especialidades')));
+});
