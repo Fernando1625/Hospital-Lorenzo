@@ -6,6 +6,7 @@ import userRoutes from './user.routes.js';
 import patientRoutes from './patient.routes.js';
 import doctorRoutes from './doctor.routes.js';
 import specialtyRoutes from './specialty.routes.js';
+import scheduleRoutes from './schedule.routes.js';
 
 const router = Router();
 
@@ -15,5 +16,6 @@ router.use('/usuarios', userRoutes);
 router.use('/pacientes', patientRoutes);
 router.use('/medicos', doctorRoutes);
 router.use('/especialidades', specialtyRoutes);
+router.use('/horarios', scheduleRoutes);
 
 export default router;

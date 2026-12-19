@@ -936,3 +936,458 @@ test('Impide desactivar especialidades con medicos activos', async contexto => {
 
     assert.ok(!consultas.some(sql => sql.includes('UPDATE public.especialidades')));
 });
+
+const horarioPrueba = {
+    id: 80,
+    medicoId: 50,
+    diaSemana: 1,
+    horaInicio: '08:00',
+    horaFin: '10:00'
+};
+
+const datosHorarioPrueba = {
+    medicoId: 50,
+    diaSemana: 1,
+    horaInicio: '08:00',
+    horaFin: '10:00'
+};
+
+const datosActualizacionHorario = {
+    diaSemana: 1,
+    horaInicio: '08:00',
+    horaFin: '09:00'
+};
+
+const simularTransaccionHorario = (contexto, resolver, estadoMedico = true) => {
+    return simularTransaccionMedica(contexto, (sql, parametros) => {
+        if (sql.includes('FROM public.medicos')) {
+            return {
+                rows: [
+                    {
+                        ...medicoPrueba,
+                        estado: estadoMedico
+                    }
+                ]
+            };
+        }
+
+        return resolver(sql, parametros);
+    });
+};
+
+test('Horarios requiere autenticacion', async () => {
+    const respuesta = await fetch(`${urlBase}/api/v1/horarios?medicoId=50`);
+
+    const cuerpo = await respuesta.json();
+
+    assert.equal(respuesta.status, 401);
+    assert.equal(cuerpo.codigo, 'AUTENTICACION_REQUERIDA');
+});
+
+for (const rol of ['Médico', 'Facturación']) {
+    test(`${rol} no puede gestionar horarios`, async contexto => {
+        simularConsultaMedica(contexto, rol);
+
+        const resultado = await solicitudMedica('/horarios?medicoId=50');
+
+        assert.equal(resultado.estado, 403);
+        assert.equal(resultado.cuerpo.codigo, 'ACCESO_DENEGADO');
+    });
+}
+
+for (const caso of [
+    {
+        nombre: 'Horarios requiere un identificador de medico',
+        ruta: '/horarios',
+        metodo: 'GET'
+    },
+    {
+        nombre: 'Rechaza un identificador de horario invalido',
+        ruta: '/horarios/-1',
+        metodo: 'GET'
+    },
+    {
+        nombre: 'Rechaza fechas incorrectas de disponibilidad',
+        ruta: '/horarios/disponibilidad?medicoId=50&fecha=2027-02-30',
+        metodo: 'GET'
+    },
+    {
+        nombre: 'Rechaza intervalos de horario invertidos',
+        ruta: '/horarios',
+        metodo: 'POST',
+        datos: {
+            ...datosHorarioPrueba,
+            horaInicio: '12:00',
+            horaFin: '08:00'
+        }
+    },
+    {
+        nombre: 'Impide cambiar el medico de un horario',
+        ruta: '/horarios/80',
+        metodo: 'PUT',
+        datos: {
+            ...datosActualizacionHorario,
+            medicoId: 99
+        }
+    }
+]) {
+    test(caso.nombre, async contexto => {
+        simularConsultaMedica(contexto, 'Administrador');
+
+        const resultado = await solicitudMedica(caso.ruta, caso.metodo, caso.datos);
+
+        assert.equal(resultado.estado, 422);
+
+        assert.equal(resultado.cuerpo.codigo, 'DATOS_INVALIDOS');
+    });
+}
+
+test('Recepcion puede consultar horarios de un medico', async contexto => {
+    simularConsultaMedica(contexto, 'Recepción', (sql, parametros) => {
+        if (sql.includes('FROM public.medicos')) {
+            return {
+                rows: [medicoPrueba]
+            };
+        }
+
+        if (sql.includes('FROM public.horarios')) {
+            assert.deepEqual(parametros, [50]);
+
+            return {
+                rows: [horarioPrueba]
+            };
+        }
+
+        throw new Error('Consulta no prevista');
+    });
+
+    const resultado = await solicitudMedica('/horarios?medicoId=50');
+
+    assert.equal(resultado.estado, 200);
+
+    assert.deepEqual(resultado.cuerpo.datos, [horarioPrueba]);
+});
+
+test('Permite consultar un horario por identificador', async contexto => {
+    simularConsultaMedica(contexto, 'Administrador', sql => {
+        if (sql.includes('FROM public.horarios')) {
+            return {
+                rows: [horarioPrueba]
+            };
+        }
+
+        throw new Error('Consulta no prevista');
+    });
+
+    const resultado = await solicitudMedica('/horarios/80');
+
+    assert.equal(resultado.estado, 200);
+    assert.equal(resultado.cuerpo.datos.id, 80);
+});
+
+test('Horario inexistente devuelve codigo 404', async contexto => {
+    simularConsultaMedica(contexto, 'Administrador', sql => {
+        if (sql.includes('FROM public.horarios')) {
+            return {
+                rows: []
+            };
+        }
+
+        throw new Error('Consulta no prevista');
+    });
+
+    const resultado = await solicitudMedica('/horarios/999999');
+
+    assert.equal(resultado.estado, 404);
+
+    assert.equal(resultado.cuerpo.codigo, 'HORARIO_NO_ENCONTRADO');
+});
+
+test('Registra un horario y confirma la transaccion', async contexto => {
+    simularConsultaMedica(contexto, 'Administrador');
+
+    const { consultas, cliente } = simularTransaccionHorario(contexto, sql => {
+        if (sql.includes('SELECT EXISTS')) {
+            return {
+                rows: [{ existe: false }]
+            };
+        }
+
+        if (sql.includes('INSERT INTO public.horarios')) {
+            return {
+                rows: [{ id: 80 }]
+            };
+        }
+
+        if (sql.includes('FROM public.horarios')) {
+            return {
+                rows: [horarioPrueba]
+            };
+        }
+
+        if (sql.includes('INSERT INTO public.auditoria')) {
+            return {
+                rows: []
+            };
+        }
+
+        throw new Error('Consulta no prevista');
+    });
+
+    const resultado = await solicitudMedica('/horarios', 'POST', datosHorarioPrueba);
+
+    assert.equal(resultado.estado, 201);
+    assert.equal(resultado.cuerpo.datos.id, 80);
+
+    assert.ok(consultas.includes('COMMIT'));
+
+    assert.ok(consultas.some(sql => sql.includes('INSERT INTO public.auditoria')));
+
+    assert.equal(cliente.release.mock.callCount(), 1);
+});
+
+test('Rechaza horarios superpuestos', async contexto => {
+    simularConsultaMedica(contexto, 'Administrador');
+
+    const { consultas } = simularTransaccionHorario(contexto, sql => {
+        if (sql.includes('SELECT EXISTS')) {
+            return {
+                rows: [{ existe: true }]
+            };
+        }
+
+        throw new Error('Consulta no prevista');
+    });
+
+    const resultado = await solicitudMedica('/horarios', 'POST', datosHorarioPrueba);
+
+    assert.equal(resultado.estado, 409);
+
+    assert.equal(resultado.cuerpo.codigo, 'HORARIO_SUPERPUESTO');
+
+    assert.ok(consultas.includes('ROLLBACK'));
+    assert.ok(!consultas.includes('COMMIT'));
+});
+
+test('Rechaza horarios de medicos inactivos', async contexto => {
+    simularConsultaMedica(contexto, 'Administrador');
+
+    const { consultas } = simularTransaccionHorario(
+        contexto,
+        () => {
+            throw new Error('Consulta no prevista');
+        },
+        false
+    );
+
+    const resultado = await solicitudMedica('/horarios', 'POST', datosHorarioPrueba);
+
+    assert.equal(resultado.estado, 409);
+
+    assert.equal(resultado.cuerpo.codigo, 'MEDICO_INACTIVO');
+
+    assert.ok(consultas.includes('ROLLBACK'));
+});
+
+for (const tieneCitas of [false, true]) {
+    test(
+        tieneCitas
+            ? 'Revierte una actualizacion que afecta citas pendientes'
+            : 'Actualiza un horario sin afectar citas pendientes',
+        async contexto => {
+            simularConsultaMedica(contexto, 'Administrador');
+
+            let horarioActual = horarioPrueba;
+
+            const { consultas } = simularTransaccionHorario(contexto, sql => {
+                if (sql.includes('FROM public.citas c')) {
+                    return {
+                        rows: [{ existe: tieneCitas }]
+                    };
+                }
+
+                if (sql.includes('SELECT EXISTS')) {
+                    return {
+                        rows: [{ existe: false }]
+                    };
+                }
+
+                if (sql.includes('UPDATE public.horarios')) {
+                    horarioActual = {
+                        ...horarioPrueba,
+                        ...datosActualizacionHorario
+                    };
+
+                    return { rows: [] };
+                }
+
+                if (sql.includes('FROM public.horarios')) {
+                    return {
+                        rows: [horarioActual]
+                    };
+                }
+
+                if (sql.includes('INSERT INTO public.auditoria')) {
+                    return { rows: [] };
+                }
+
+                throw new Error('Consulta no prevista');
+            });
+
+            const resultado = await solicitudMedica(
+                '/horarios/80',
+                'PUT',
+                datosActualizacionHorario
+            );
+
+            if (tieneCitas) {
+                assert.equal(resultado.estado, 409);
+
+                assert.equal(resultado.cuerpo.codigo, 'HORARIO_CON_CITAS_PENDIENTES');
+
+                assert.ok(consultas.includes('ROLLBACK'));
+                assert.ok(!consultas.includes('COMMIT'));
+            } else {
+                assert.equal(resultado.estado, 200);
+
+                assert.equal(resultado.cuerpo.datos.horaFin, '09:00');
+
+                assert.ok(consultas.includes('COMMIT'));
+            }
+        }
+    );
+}
+
+for (const tieneCitas of [false, true]) {
+    test(
+        tieneCitas
+            ? 'Revierte la eliminacion de un horario con citas pendientes'
+            : 'Elimina un horario sin citas pendientes',
+        async contexto => {
+            simularConsultaMedica(contexto, 'Administrador');
+
+            const { consultas } = simularTransaccionHorario(contexto, sql => {
+                if (sql.includes('FROM public.citas c')) {
+                    return {
+                        rows: [{ existe: tieneCitas }]
+                    };
+                }
+
+                if (sql.includes('DELETE FROM public.horarios')) {
+                    return {
+                        rowCount: 1,
+                        rows: [{ id: 80 }]
+                    };
+                }
+
+                if (sql.includes('FROM public.horarios')) {
+                    return {
+                        rows: [horarioPrueba]
+                    };
+                }
+
+                if (sql.includes('INSERT INTO public.auditoria')) {
+                    return {
+                        rows: []
+                    };
+                }
+
+                throw new Error('Consulta no prevista');
+            });
+
+            const resultado = await solicitudMedica('/horarios/80', 'DELETE');
+
+            if (tieneCitas) {
+                assert.equal(resultado.estado, 409);
+
+                assert.equal(resultado.cuerpo.codigo, 'HORARIO_CON_CITAS_PENDIENTES');
+
+                assert.ok(consultas.includes('ROLLBACK'));
+                assert.ok(!consultas.includes('COMMIT'));
+            } else {
+                assert.equal(resultado.estado, 200);
+
+                assert.equal(resultado.cuerpo.datos.eliminado, true);
+
+                assert.ok(consultas.includes('COMMIT'));
+            }
+        }
+    );
+}
+
+test('Calcula disponibilidad descontando citas ocupadas', async contexto => {
+    simularConsultaMedica(contexto, 'Recepción');
+
+    simularTransaccionHorario(contexto, sql => {
+        if (sql.includes('clock_timestamp()')) {
+            return {
+                rows: [
+                    {
+                        fecha: '2027-01-03',
+                        hora: '10:00'
+                    }
+                ]
+            };
+        }
+
+        if (sql.includes('FROM public.horarios')) {
+            return {
+                rows: [horarioPrueba]
+            };
+        }
+
+        if (sql.includes('FROM public.citas')) {
+            return {
+                rows: [
+                    {
+                        horaInicio: '08:30',
+                        horaFin: '09:00'
+                    }
+                ]
+            };
+        }
+
+        throw new Error('Consulta no prevista');
+    });
+
+    const resultado = await solicitudMedica(
+        '/horarios/disponibilidad?medicoId=50&fecha=2027-01-04'
+    );
+
+    assert.equal(resultado.estado, 200);
+
+    assert.equal(resultado.cuerpo.datos.duracionCita, 30);
+
+    assert.equal(resultado.cuerpo.datos.horariosDisponibles.length, 3);
+
+    assert.ok(
+        !resultado.cuerpo.datos.horariosDisponibles.some(horario => horario.horaInicio === '08:30')
+    );
+});
+
+test('Rechaza consultas de disponibilidad en fechas pasadas', async contexto => {
+    simularConsultaMedica(contexto, 'Administrador');
+
+    const { consultas } = simularTransaccionHorario(contexto, sql => {
+        if (sql.includes('clock_timestamp()')) {
+            return {
+                rows: [
+                    {
+                        fecha: '2027-01-05',
+                        hora: '10:00'
+                    }
+                ]
+            };
+        }
+
+        throw new Error('Consulta no prevista');
+    });
+
+    const resultado = await solicitudMedica(
+        '/horarios/disponibilidad?medicoId=50&fecha=2027-01-04'
+    );
+
+    assert.equal(resultado.estado, 422);
+    assert.equal(resultado.cuerpo.codigo, 'FECHA_PASADA');
+    assert.ok(consultas.includes('ROLLBACK'));
+});
