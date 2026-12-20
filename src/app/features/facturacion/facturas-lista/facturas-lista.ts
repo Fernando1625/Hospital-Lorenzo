@@ -1,108 +1,121 @@
-
-import { Component, inject } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { DatePipe, DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { DecimalPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 
-import {
-  FacturasService
-} from '../../../core/services/facturas';
+import { EMPTY, Subject, catchError, forkJoin, startWith, switchMap, timer } from 'rxjs';
 
 import {
-  Factura,
-  EstadoFactura
-} from '../../../shared/models/factura.model';
+  FacturaApi,
+  FacturasApiService,
+  ResumenFacturacion,
+} from '../../../core/services/facturas-api';
+
+import { EstadoFactura } from '../../../shared/models/factura.model';
+import { mensajeErrorApi } from '../../../core/config/api';
 
 @Component({
   selector: 'app-facturas-lista',
   standalone: true,
-  imports: [FormsModule, DecimalPipe, RouterLink],
+  imports: [FormsModule, DecimalPipe, DatePipe, RouterLink],
   templateUrl: './facturas-lista.html',
-  styleUrl: './facturas-lista.css'
+  styleUrl: './facturas-lista.css',
 })
 export class FacturasLista {
+  private facturasService = inject(FacturasApiService);
 
-  // Servicio de facturación
-  private facturasService = inject(FacturasService);
+  private consultas = new Subject<void>();
 
-  // Datos reactivos del servicio
-  readonly facturas = this.facturasService.facturas;
-
-  // Valores de búsqueda y filtrado
   busqueda = '';
-  filtroEstado = 'todos';
+  filtroEstado: EstadoFactura | 'todos' = 'todos';
 
-  // Estados definidos en el modelo
-  readonly estados: EstadoFactura[] = [
-    'Pendiente',
-    'Pagada',
-    'Anulada'
-  ];
+  pagina = 1;
+  limite = 10;
 
-  // Listado filtrado por búsqueda y estado
-  get facturasFiltradas(): Factura[] {
+  facturas = signal<FacturaApi[]>([]);
+  resumen = signal<ResumenFacturacion | null>(null);
 
-    const texto = this.busqueda.trim().toLowerCase();
+  totalRegistros = signal(0);
+  totalPaginas = signal(0);
 
-    return this.facturas().filter(factura => {
+  cargando = signal(true);
+  mensajeError = signal('');
 
-      const coincideBusqueda =
-        factura.numero.toLowerCase().includes(texto) ||
-        factura.pacienteNombre.toLowerCase().includes(texto) ||
-        factura.pacienteCedula.toLowerCase().includes(texto);
+  readonly estados: EstadoFactura[] = ['Pendiente', 'Pagada', 'Anulada'];
 
-      const coincideEstado =
-        this.filtroEstado === 'todos' ||
-        factura.estado === this.filtroEstado;
+  constructor() {
+    this.consultas
+      .pipe(
+        startWith(undefined),
 
-      return coincideBusqueda && coincideEstado;
-    });
+        switchMap(() => {
+          this.cargando.set(true);
+          this.mensajeError.set('');
+
+          return timer(250).pipe(
+            switchMap(() =>
+              forkJoin({
+                listado: this.facturasService.listarFacturas(
+                  this.busqueda,
+                  this.filtroEstado,
+                  this.pagina,
+                  this.limite,
+                ),
+
+                resumen: this.facturasService.obtenerResumen(),
+              }),
+            ),
+
+            catchError((error) => {
+              this.facturas.set([]);
+              this.resumen.set(null);
+              this.totalRegistros.set(0);
+              this.totalPaginas.set(0);
+              this.mensajeError.set(mensajeErrorApi(error));
+              this.cargando.set(false);
+
+              return EMPTY;
+            }),
+          );
+        }),
+
+        takeUntilDestroyed(),
+      )
+      .subscribe(({ listado, resumen }) => {
+        const ultimaPagina = Math.max(listado.paginacion.totalPaginas, 1);
+
+        if (this.pagina > ultimaPagina) {
+          this.pagina = ultimaPagina;
+          this.cargarFacturas();
+          return;
+        }
+
+        this.facturas.set(listado.facturas);
+        this.resumen.set(resumen);
+
+        this.totalRegistros.set(listado.paginacion.total);
+        this.totalPaginas.set(listado.paginacion.totalPaginas);
+
+        this.cargando.set(false);
+      });
   }
 
-  // Total de documentos del prototipo
-  get totalFacturas(): number {
-    return this.facturas().length;
+  cargarFacturas(): void {
+    this.consultas.next();
   }
 
-  // Cantidad de facturas pagadas
-  get totalPagadas(): number {
-    return this.facturas().filter(
-      factura => factura.estado === 'Pagada'
-    ).length;
+  aplicarFiltros(): void {
+    this.pagina = 1;
+    this.cargarFacturas();
   }
 
-  // Cantidad de facturas pendientes
-  get totalPendientes(): number {
-    return this.facturas().filter(
-      factura => factura.estado === 'Pendiente'
-    ).length;
-  }
-
-  // Importe de facturas pagadas
-  get montoPagado(): number {
-    return this.facturas()
-      .filter(factura => factura.estado === 'Pagada')
-      .reduce((suma, factura) => suma + factura.total, 0);
-  }
-
-  // Importe pendiente de cobro
-  get montoPendiente(): number {
-    return this.facturas()
-      .filter(factura => factura.estado === 'Pendiente')
-      .reduce((suma, factura) => suma + factura.total, 0);
-  }
-
-  // Mostrar una fecha YYYY-MM-DD en formato DD/MM/YYYY
-  formatearFecha(fecha: string): string {
-
-    const partes = fecha.split('-');
-
-    if (partes.length !== 3) {
-      return fecha;
+  cambiarPagina(pagina: number): void {
+    if (pagina < 1 || pagina > this.totalPaginas()) {
+      return;
     }
 
-    const [anio, mes, dia] = partes;
-
-    return `${dia}/${mes}/${anio}`;
+    this.pagina = pagina;
+    this.cargarFacturas();
   }
 }

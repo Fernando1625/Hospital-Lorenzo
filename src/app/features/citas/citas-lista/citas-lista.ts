@@ -1,14 +1,17 @@
-import { Component, inject } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-
-import { CitasService } from '../../../core/services/citas';
-import { PacientesService } from '../../../core/services/pacientes';
-import { MedicosService } from '../../../core/services/medicos';
-
-import { Cita, EstadoCita } from '../../../shared/models/cita.model';
 import { RouterLink } from '@angular/router';
+
+import { EMPTY, Subject, catchError, forkJoin, startWith, switchMap, timer } from 'rxjs';
+
+import { CambioEstadoCita, CitaApi, CitasApiService } from '../../../core/services/citas-api';
+
+import { EstadoCita } from '../../../shared/models/cita.model';
 import { ConfirmDialog } from '../../../shared/components/confirm-dialog/confirm-dialog';
 import { NotificacionesService } from '../../../core/services/notificaciones';
+import { SesionService } from '../../../core/services/sesion';
+import { mensajeErrorApi } from '../../../core/config/api';
 
 @Component({
   selector: 'app-citas-lista',
@@ -18,135 +21,238 @@ import { NotificacionesService } from '../../../core/services/notificaciones';
   styleUrl: './citas-lista.css',
 })
 export class CitasLista {
-  private citasService = inject(CitasService);
-  private pacientesService = inject(PacientesService);
-  private medicosService = inject(MedicosService);
+  private citasService = inject(CitasApiService);
+  private sesionService = inject(SesionService);
   private notificaciones = inject(NotificacionesService);
 
+  private consultas = new Subject<void>();
+
   busqueda = '';
-  filtroEstado = 'todos';
+  filtroEstado: EstadoCita | 'todos' = 'todos';
   filtroFecha = '';
 
-  citas = this.citasService.citas;
+  pagina = 1;
+  limite = 10;
 
-  citaSeleccionada: Cita | null = null;
-  mensajeOperacion = '';
+  citas = signal<CitaApi[]>([]);
 
-  puedeModificar(cita: Cita): boolean {
-    return ['Programada', 'Confirmada'].includes(cita.estado);
+  totalRegistros = signal(0);
+  totalPaginas = signal(0);
+
+  totalCitas = signal<number | null>(null);
+  programadas = signal<number | null>(null);
+  confirmadas = signal<number | null>(null);
+  canceladas = signal<number | null>(null);
+
+  cargando = signal(true);
+  guardando = signal(false);
+  mensajeError = signal('');
+
+  operacion = signal<{
+    cita: CitaApi;
+    estado: CambioEstadoCita;
+  } | null>(null);
+
+  rol = computed(() => this.sesionService.usuarioActual()?.rol);
+
+  puedeGestionar = computed(() => this.rol() === 'Administrador' || this.rol() === 'Recepción');
+
+  constructor() {
+    this.consultas
+      .pipe(
+        startWith(undefined),
+
+        switchMap(() => {
+          this.cargando.set(true);
+          this.mensajeError.set('');
+
+          return timer(250).pipe(
+            switchMap(() =>
+              forkJoin({
+                listado: this.citasService.listarCitas({
+                  buscar: this.busqueda,
+                  estado: this.filtroEstado,
+                  fecha: this.filtroFecha,
+                  pagina: this.pagina,
+                  limite: this.limite,
+                }),
+
+                total: this.citasService.listarCitas({
+                  limite: 1,
+                }),
+
+                programadas: this.citasService.listarCitas({
+                  estado: 'Programada',
+                  limite: 1,
+                }),
+
+                confirmadas: this.citasService.listarCitas({
+                  estado: 'Confirmada',
+                  limite: 1,
+                }),
+
+                canceladas: this.citasService.listarCitas({
+                  estado: 'Cancelada',
+                  limite: 1,
+                }),
+              }),
+            ),
+
+            catchError((error) => {
+              this.mensajeError.set(mensajeErrorApi(error));
+
+              this.citas.set([]);
+              this.totalRegistros.set(0);
+              this.totalPaginas.set(0);
+
+              this.totalCitas.set(null);
+              this.programadas.set(null);
+              this.confirmadas.set(null);
+              this.canceladas.set(null);
+
+              this.cargando.set(false);
+
+              return EMPTY;
+            }),
+          );
+        }),
+
+        takeUntilDestroyed(),
+      )
+      .subscribe((resultado) => {
+        const listado = resultado.listado;
+
+        const ultimaPagina = Math.max(listado.paginacion.totalPaginas, 1);
+
+        if (this.pagina > ultimaPagina) {
+          this.pagina = ultimaPagina;
+          this.cargarCitas();
+          return;
+        }
+
+        this.citas.set(listado.citas);
+        this.totalRegistros.set(listado.paginacion.total);
+        this.totalPaginas.set(listado.paginacion.totalPaginas);
+
+        this.totalCitas.set(resultado.total.paginacion.total);
+        this.programadas.set(resultado.programadas.paginacion.total);
+        this.confirmadas.set(resultado.confirmadas.paginacion.total);
+        this.canceladas.set(resultado.canceladas.paginacion.total);
+
+        this.cargando.set(false);
+      });
   }
 
-  solicitarCancelacion(cita: Cita): void {
-    if (!this.puedeModificar(cita)) {
+  cargarCitas(): void {
+    this.consultas.next();
+  }
+
+  aplicarFiltros(): void {
+    this.pagina = 1;
+    this.cargarCitas();
+  }
+
+  cambiarPagina(pagina: number): void {
+    if (pagina < 1 || pagina > this.totalPaginas()) {
       return;
     }
 
-    this.mensajeOperacion = '';
-    this.citaSeleccionada = cita;
+    this.pagina = pagina;
+    this.cargarCitas();
   }
 
-  confirmarCancelacion(): void {
-    if (!this.citaSeleccionada) {
+  puedeModificar(cita: CitaApi): boolean {
+    return this.puedeGestionar() && ['Programada', 'Confirmada'].includes(cita.estado);
+  }
+
+  estadosPermitidos(cita: CitaApi): CambioEstadoCita[] {
+    const estados: CambioEstadoCita[] = [];
+
+    if (cita.estado === 'Programada' && this.puedeGestionar()) {
+      estados.push('Confirmada');
+    }
+
+    if (['Programada', 'Confirmada'].includes(cita.estado)) {
+      if (this.puedeGestionar()) {
+        estados.push('Cancelada');
+      }
+
+      if (this.rol() === 'Administrador' || this.rol() === 'Recepción' || this.rol() === 'Médico') {
+        estados.push('No asistió');
+      }
+    }
+
+    if (
+      cita.estado === 'Confirmada' &&
+      (this.rol() === 'Administrador' || this.rol() === 'Médico')
+    ) {
+      estados.push('En atención');
+    }
+
+    return estados;
+  }
+
+  textoAccion(estado: CambioEstadoCita): string {
+    const textos: Record<CambioEstadoCita, string> = {
+      Confirmada: 'Confirmar cita',
+      'En atención': 'Iniciar atención',
+      Cancelada: 'Cancelar cita',
+      'No asistió': 'Registrar inasistencia',
+    };
+
+    return textos[estado];
+  }
+
+  claseEstado(estado: EstadoCita): string {
+    const clases: Record<EstadoCita, string> = {
+      Programada: 'programada',
+      Confirmada: 'confirmada',
+      'En atención': 'en-atencion',
+      Atendida: 'atendida',
+      Cancelada: 'cancelada',
+      'No asistió': 'no-asistio',
+    };
+
+    return clases[estado];
+  }
+
+  solicitarCambio(cita: CitaApi, estado: CambioEstadoCita): void {
+    if (!this.estadosPermitidos(cita).includes(estado)) {
       return;
     }
 
-    const resultado = this.citasService.cancelarCita(this.citaSeleccionada.id);
-
-    if (resultado) {
-      this.notificaciones.exito('La cita médica fue cancelada correctamente.');
-    } else {
-      this.notificaciones.error('No se pudo cancelar la cita médica.');
-    }
-
-    this.citaSeleccionada = null;
+    this.operacion.set({ cita, estado });
   }
 
   cancelarOperacion(): void {
-    this.citaSeleccionada = null;
+    this.operacion.set(null);
   }
 
-  // Consultar el nombre de un paciente
-  nombrePaciente(id: number): string {
-    const paciente = this.pacientesService.obtenerPacientePorId(id);
+  confirmarOperacion(): void {
+    const operacion = this.operacion();
 
-    if (!paciente) {
-      return 'Paciente no encontrado';
+    if (!operacion || this.guardando()) {
+      return;
     }
 
-    return `${paciente.nombres} ${paciente.apellidos}`;
-  }
+    this.guardando.set(true);
+    this.operacion.set(null);
 
-  // Consultar el nombre de un médico
-  nombreMedico(id: number): string {
-    const medico = this.medicosService.obtenerMedicoPorId(id);
+    this.citasService.cambiarEstadoCita(operacion.cita.id, operacion.estado).subscribe({
+      next: () => {
+        this.guardando.set(false);
 
-    if (!medico) {
-      return 'Médico no encontrado';
-    }
+        this.notificaciones.exito(
+          `La cita N.º ${operacion.cita.id} cambió al estado ${operacion.estado}.`,
+        );
 
-    return `${medico.nombres} ${medico.apellidos}`;
-  }
+        this.cargarCitas();
+      },
 
-  // Obtener citas según búsqueda y filtros
-  get citasFiltradas(): Cita[] {
-    const texto = this.busqueda.toLowerCase().trim();
-
-    return this.citas()
-      .filter((cita) => {
-        const nombrePaciente = this.nombrePaciente(cita.pacienteId).toLowerCase();
-
-        const nombreMedico = this.nombreMedico(cita.medicoId).toLowerCase();
-
-        const coincideBusqueda =
-          nombrePaciente.includes(texto) ||
-          nombreMedico.includes(texto) ||
-          cita.especialidad.toLowerCase().includes(texto);
-
-        const coincideEstado = this.filtroEstado === 'todos' || cita.estado === this.filtroEstado;
-
-        const coincideFecha = !this.filtroFecha || cita.fecha === this.filtroFecha;
-
-        return coincideBusqueda && coincideEstado && coincideFecha;
-      })
-      .sort((a, b) => a.fecha.localeCompare(b.fecha) || a.horaInicio.localeCompare(b.horaInicio));
-  }
-
-  get totalCitas(): number {
-    return this.citas().length;
-  }
-
-  contarPorEstado(estado: EstadoCita): number {
-    return this.citas().filter((cita) => cita.estado === estado).length;
-  }
-
-  // Obtener las acciones permitidas para una cita
-
-  estadosPermitidos(cita: Cita): EstadoCita[] {
-    return this.citasService
-      .obtenerEstadosPermitidos(cita)
-      .filter((estado) => estado !== 'Cancelada' && estado !== 'Atendida');
-  }
-
-  // Identificar la acción de cada cambio
-  textoAccion(estado: EstadoCita): string {
-    const textos: Partial<Record<EstadoCita, string>> = {
-      Confirmada: 'Confirmar cita',
-      'En atención': 'Iniciar atención',
-      Atendida: 'Finalizar atención',
-      'No asistió': 'No asistió',
-    };
-
-    return textos[estado] ?? estado;
-  }
-
-  // Actualizar el estado desde el listado
-  actualizarEstado(cita: Cita, estado: EstadoCita): void {
-    const actualizado = this.citasService.cambiarEstadoCita(cita.id, estado);
-
-    if (actualizado) {
-      this.notificaciones.exito(`La cita N.º ${cita.id} cambió al estado ${estado}.`);
-    } else {
-      this.notificaciones.error('No se pudo actualizar el estado de la cita.');
-    }
+      error: (error) => {
+        this.guardando.set(false);
+        this.notificaciones.error(mensajeErrorApi(error));
+      },
+    });
   }
 }

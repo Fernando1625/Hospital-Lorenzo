@@ -1,45 +1,89 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
+import { DatePipe } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 
-import { PacientesService } from '../../../core/services/pacientes';
-import { MedicosService } from '../../../core/services/medicos';
-import { HistorialService } from '../../../core/services/historial';
+import {
+  AtencionApi,
+  HistorialApiService,
+  PacienteHistorial,
+} from '../../../core/services/historial-api';
+
+import { SesionService } from '../../../core/services/sesion';
+import { mensajeErrorApi } from '../../../core/config/api';
 
 @Component({
   selector: 'app-historial-detalle',
   standalone: true,
-  imports: [RouterLink],
+  imports: [RouterLink, DatePipe],
   templateUrl: './historial-detalle.html',
   styleUrl: './historial-detalle.css',
 })
 export class HistorialDetalle {
   private route = inject(ActivatedRoute);
-  private pacientesService = inject(PacientesService);
-  private medicosService = inject(MedicosService);
-  private historialService = inject(HistorialService);
+  private historialService = inject(HistorialApiService);
+  private sesionService = inject(SesionService);
 
-  // Obtener identificador de la ruta
   pacienteId = Number(this.route.snapshot.paramMap.get('id'));
 
-  // Obtener información del paciente
-  paciente = this.pacientesService.obtenerPacientePorId(this.pacienteId);
+  paciente = signal<PacienteHistorial | null>(null);
+  atenciones = signal<AtencionApi[]>([]);
 
-  // Consultar las atenciones vinculadas con el paciente
-  atenciones = computed(() =>
-    this.historialService
-      .atenciones()
-      .filter((atencion) => atencion.pacienteId === this.pacienteId)
-      .sort((a, b) => b.fechaAtencion.localeCompare(a.fechaAtencion) || b.id - a.id),
+  cargando = signal(true);
+  mensajeError = signal('');
+
+  totalAtenciones = signal(0);
+  totalPaginas = signal(0);
+
+  pagina = 1;
+  limite = 10;
+
+  puedeRegistrar = computed(
+    () => this.sesionService.usuarioActual()?.rol === 'Médico' && this.paciente()?.estado === true,
   );
 
-  // Consultar el médico responsable
-  nombreMedico(medicoId: number): string {
-    const medico = this.medicosService.obtenerMedicoPorId(medicoId);
+  constructor() {
+    this.cargarHistorial();
+  }
 
-    if (!medico) {
-      return 'Médico no encontrado';
+  cargarHistorial(): void {
+    this.mensajeError.set('');
+
+    if (!Number.isSafeInteger(this.pacienteId) || this.pacienteId <= 0) {
+      this.mensajeError.set('Identificador de paciente inválido.');
+      this.cargando.set(false);
+      return;
     }
 
-    return `${medico.nombres} ${medico.apellidos}`;
+    this.cargando.set(true);
+
+    this.historialService
+      .obtenerHistorialPaciente(this.pacienteId, this.pagina, this.limite)
+      .subscribe({
+        next: (resultado) => {
+          this.paciente.set(resultado.paciente);
+          this.atenciones.set(resultado.atenciones);
+
+          this.totalAtenciones.set(resultado.paginacion.total);
+          this.totalPaginas.set(resultado.paginacion.totalPaginas);
+
+          this.cargando.set(false);
+        },
+
+        error: (error) => {
+          this.paciente.set(null);
+          this.atenciones.set([]);
+          this.mensajeError.set(mensajeErrorApi(error));
+          this.cargando.set(false);
+        },
+      });
+  }
+
+  cambiarPagina(pagina: number): void {
+    if (pagina < 1 || pagina > this.totalPaginas() || this.cargando()) {
+      return;
+    }
+
+    this.pagina = pagina;
+    this.cargarHistorial();
   }
 }

@@ -1,9 +1,13 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 
-import { PacientesService } from '../../../core/services/pacientes';
-import { HistorialService } from '../../../core/services/historial';
+import { EMPTY, Subject, catchError, startWith, switchMap, timer } from 'rxjs';
+
+import { PacientesApiService } from '../../../core/services/pacientes-api';
+import { Paciente } from '../../../shared/models/paciente.model';
+import { mensajeErrorApi } from '../../../core/config/api';
 
 @Component({
   selector: 'app-historial-lista',
@@ -13,37 +17,87 @@ import { HistorialService } from '../../../core/services/historial';
   styleUrl: './historial-lista.css',
 })
 export class HistorialLista {
-  private pacientesService = inject(PacientesService);
-  private historialService = inject(HistorialService);
+  private pacientesService = inject(PacientesApiService);
+
+  private consultas = new Subject<void>();
 
   busqueda = '';
 
-  pacientes = this.pacientesService.pacientes;
-  atenciones = this.historialService.atenciones;
+  pagina = 1;
+  limite = 10;
 
-  // Buscar expedientes por nombre o cédula
-  get pacientesFiltrados() {
-    const texto = this.busqueda.toLowerCase().trim();
+  pacientes = signal<Paciente[]>([]);
+  totalPacientes = signal(0);
+  totalPaginas = signal(0);
 
-    return this.pacientes().filter((paciente) => {
-      const nombreCompleto = `${paciente.nombres} ${paciente.apellidos}`.toLowerCase();
+  cargando = signal(true);
+  mensajeError = signal('');
 
-      return paciente.cedula.includes(texto) || nombreCompleto.includes(texto);
-    });
+  constructor() {
+    this.consultas
+      .pipe(
+        startWith(undefined),
+
+        switchMap(() => {
+          this.cargando.set(true);
+          this.mensajeError.set('');
+
+          return timer(250).pipe(
+            switchMap(() =>
+              this.pacientesService.listarPacientes(
+                this.busqueda,
+                'todos',
+                this.pagina,
+                this.limite,
+              ),
+            ),
+
+            catchError((error) => {
+              this.pacientes.set([]);
+              this.totalPacientes.set(0);
+              this.totalPaginas.set(0);
+              this.mensajeError.set(mensajeErrorApi(error));
+              this.cargando.set(false);
+
+              return EMPTY;
+            }),
+          );
+        }),
+
+        takeUntilDestroyed(),
+      )
+      .subscribe((resultado) => {
+        const ultimaPagina = Math.max(resultado.paginacion.totalPaginas, 1);
+
+        if (this.pagina > ultimaPagina) {
+          this.pagina = ultimaPagina;
+          this.cargarPacientes();
+          return;
+        }
+
+        this.pacientes.set(resultado.pacientes);
+        this.totalPacientes.set(resultado.paginacion.total);
+        this.totalPaginas.set(resultado.paginacion.totalPaginas);
+
+        this.cargando.set(false);
+      });
   }
 
-  // Total de pacientes con expediente
-  get totalPacientes(): number {
-    return this.pacientes().length;
+  cargarPacientes(): void {
+    this.consultas.next();
   }
 
-  // Total de atenciones médicas registradas
-  get totalAtenciones(): number {
-    return this.atenciones().length;
+  aplicarFiltros(): void {
+    this.pagina = 1;
+    this.cargarPacientes();
   }
 
-  // Cantidad de atenciones de un paciente
-  contarAtenciones(pacienteId: number): number {
-    return this.atenciones().filter((atencion) => atencion.pacienteId === pacienteId).length;
+  cambiarPagina(pagina: number): void {
+    if (pagina < 1 || pagina > this.totalPaginas()) {
+      return;
+    }
+
+    this.pagina = pagina;
+    this.cargarPacientes();
   }
 }

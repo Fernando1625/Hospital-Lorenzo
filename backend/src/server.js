@@ -7,6 +7,12 @@ import { verificarConexion } from './database/connection.js';
 
 const servidor = createServer(app);
 
+servidor.headersTimeout = 15000;
+
+servidor.requestTimeout = 60000;
+
+servidor.keepAliveTimeout = 5000;
+
 let cerrando = false;
 
 const cerrarServidor = async (senal, codigoSalida = 0) => {

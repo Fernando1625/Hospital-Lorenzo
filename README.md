@@ -1,217 +1,169 @@
-
 # Hospital-Lorenzo
 
-Sistema de gestión hospitalaria orientado a la administración
-de pacientes, médicos, horarios, citas médicas, historial
+Sistema web de gestión hospitalaria desarrollado para administrar
+pacientes, médicos, especialidades, horarios, citas, historial
 clínico, facturación y usuarios.
 
-## Estado del proyecto
+## Tecnologías
 
-Actualmente, el proyecto cuenta con un prototipo frontend
-funcional desarrollado en Angular, con datos simulados y
-servicios locales.
-
-La integración con el backend y la base de datos se realizará
-en la siguiente etapa de desarrollo.
-
-## Tecnologías utilizadas
-
-- Angular Core 22.3.3
-- Angular CLI 22.3.1
-- Angular Build 22.3.1
-- TypeScript 6.0.3
-- RxJS 7.8.2
-- HTML
-- CSS
-- Angular Signals
-- Angular Router
-- Lazy Loading
-- Git y GitHub
+- Angular y TypeScript.
+- Node.js 24 y Express.
+- PostgreSQL.
+- RxJS y Angular Signals.
+- JWT y bcryptjs.
+- Zod.
+- OpenAPI.
+- Vitest y Node Test Runner.
+- ESLint y Prettier.
 
 ## Módulos implementados
 
-### Autenticación
-- Inicio y cierre de sesión.
-- Validación de credenciales simuladas.
-- Control de acceso según el rol.
+- Autenticación y gestión de sesiones.
+- Administración de usuarios y roles.
+- Gestión de pacientes.
+- Gestión de médicos y especialidades.
+- Administración de horarios.
+- Gestión de citas médicas.
+- Historial clínico y atenciones.
+- Facturación interna y registro de pagos.
+- Integración de facturación electrónica con el SRI.
+- Generación de XML y RIDE.
+- Procesamiento de tareas y envío de correo electrónico.
+- Dashboard y auditoría de operaciones.
 
-### Dashboard
-- Indicadores generales del sistema.
-- Actualización reactiva de información.
-- Accesos rápidos según los permisos del usuario.
+## Arquitectura
 
-### Pacientes
-- Registro de pacientes.
-- Consulta y edición de información.
-- Activación y desactivación.
-- Validación de datos.
+El frontend Angular consume una API REST desarrollada con
+Node.js y Express.
 
-### Médicos
-- Registro y edición de médicos.
-- Gestión de especialidades.
-- Activación y desactivación.
-- Administración de horarios médicos.
+El backend se organiza mediante rutas, controladores,
+servicios, repositorios, validadores y middlewares.
 
-### Citas médicas
-- Registro y reprogramación de citas.
-- Validación de disponibilidad.
-- Control de estados.
-- Prevención de conflictos de horarios.
+PostgreSQL mantiene la persistencia y las restricciones de
+integridad de la información.
 
-### Historial clínico
-- Consulta del historial de pacientes.
-- Registro de atenciones médicas.
-- Registro de síntomas, diagnósticos y tratamientos.
-- Vinculación de citas con atenciones médicas.
+## Roles
 
-### Facturación
-- Registro de comprobantes referenciales.
-- Vinculación con atenciones médicas.
-- Cálculo automático de subtotales y totales.
-- Registro de pagos.
-- Anulación de comprobantes pendientes.
-- Consulta de detalles de facturación.
+- Administrador.
+- Médico.
+- Recepción.
+- Facturación.
 
-### Usuarios
-- Registro y edición de usuarios.
-- Administración de roles.
-- Activación y desactivación.
-- Control de permisos.
-
-## Roles del sistema
-
-| Módulo | Administrador | Médico | Recepción | Facturación |
-|---|---|---|---|---|
-| Dashboard | Sí | Sí | Sí | Sí |
-| Pacientes | Sí | Sí | Sí | No |
-| Médicos | Sí | No | Sí | No |
-| Citas | Sí | Sí | Sí | No |
-| Historial clínico | Sí | Sí | No | No |
-| Facturación | Sí | No | No | Sí |
-| Usuarios | Sí | No | No | No |
-
-## Arquitectura del proyecto
-
-    src/
-    ├── app/
-    │   ├── core/
-    │   │   ├── config/
-    │   │   ├── guards/
-    │   │   ├── models/
-    │   │   └── services/
-    │   ├── features/
-    │   │   ├── auth/
-    │   │   ├── dashboard/
-    │   │   ├── pacientes/
-    │   │   ├── medicos/
-    │   │   ├── citas/
-    │   │   ├── historial/
-    │   │   ├── facturacion/
-    │   │   └── usuarios/
-    │   ├── layout/
-    │   ├── shared/
-    │   ├── app.config.ts
-    │   └── app.routes.ts
-    ├── styles.css
-    ├── index.html
-    └── main.ts
+El acceso a los recursos se controla mediante autenticación,
+autorización y restricciones según el rol y la operación.
 
 ## Instalación
 
-Clonar el repositorio:
+Desde la carpeta principal:
 
-    git clone https://github.com/Fernando1625/Hospital-Lorenzo.git
+```powershell
+npm ci
+cd backend
+npm ci
+```
 
-Ingresar al directorio:
+## Configuración de la base de datos
 
-    cd Hospital-Lorenzo
+Crear una base de datos PostgreSQL denominada:
 
-Cambiar a la rama de desarrollo:
+```text
+hospital_lorenzo
+```
 
-    git checkout develop
+Para una instalación nueva, ejecutar las migraciones de
+`backend/database/migrations` en orden numérico.
 
-Instalar las dependencias:
+Ejecutar posteriormente la semilla `001_roles.sql`.
 
-    npm ci
+Los datos de prueba deben utilizarse exclusivamente en
+entornos de desarrollo.
+
+No volver a ejecutar las migraciones sobre una base de
+datos ya inicializada sin comprobar su estado.
+
+## Variables de entorno
+
+Crear el archivo `backend/.env` a partir de `.env.example`.
+
+Configurar la conexión a PostgreSQL, las credenciales
+de autenticación y las variables correspondientes al entorno.
+
+El archivo `.env` no debe publicarse en el repositorio.
 
 ## Ejecución
 
-Iniciar el servidor de desarrollo:
+Terminal 1:
 
-    npx ng serve
+```powershell
+cd backend
+npm run db:check
+npm run dev
+```
 
-Abrir en el navegador:
+Terminal 2, desde la carpeta principal:
 
-    http://localhost:4200
+```powershell
+npm start
+```
 
-## Credenciales de demostración
+Frontend:
 
-| Usuario | Rol |
-|---|---|
-| admin | Administrador |
-| medico01 | Médico |
-| recepcion01 | Recepción |
-| facturacion01 | Facturación |
+```text
+http://localhost:4200
+```
 
-Contraseña de demostración: demo1234
+API REST:
 
-La cuenta de facturación debe encontrarse activa para
-permitir el inicio de sesión.
+```text
+http://localhost:3000/api/v1
+```
 
-Estas credenciales son exclusivamente de demostración.
+## Pruebas
 
-## Compilación
+Backend:
 
-Para generar la compilación del frontend:
+```powershell
+npm run lint
+npm run format:check
+npm test
+npm run db:check
+```
 
-    npx ng build
+Frontend:
 
-Los archivos generados se encuentran dentro del
-directorio dist/Hospital-Lorenzo.
+```powershell
+npm run build
+npm test -- --watch=false
+```
 
-## Seguridad y dependencias
+## Facturación electrónica
 
-Para revisar las vulnerabilidades conocidas:
+El sistema incorpora funcionalidades para la generación,
+firma, procesamiento y seguimiento de comprobantes electrónicos.
 
-    npm audit
+La integración externa requiere configuración del emisor,
+certificado de firma electrónica y credenciales correspondientes.
 
-En la última revisión realizada no se detectaron
-vulnerabilidades conocidas en las dependencias instaladas.
+El ambiente implementado para el SRI es el de pruebas.
 
-Esto no constituye una auditoría integral de seguridad.
+La autorización externa y el envío real de correos deben
+validarse antes de considerar operativa la integración tributaria.
+
+## Seguridad
+
+- Contraseñas almacenadas mediante hash.
+- Autenticación mediante tokens y sesiones.
+- Autorización según roles.
+- Validación de entradas.
+- Consultas SQL parametrizadas.
+- Transacciones de base de datos.
+- Auditoría de operaciones.
+- Protección de archivos de configuración y certificados.
+
+No publicar contraseñas, tokens, certificados privados
+ni respaldos con información de pacientes.
 
 ## Control de versiones
 
-- main: rama destinada a versiones estables.
-- develop: rama de desarrollo e integración.
-
-## Características adicionales
-
-- Diseño adaptable a diferentes resoluciones.
-- Notificaciones centralizadas.
-- Protección de rutas mediante Guards.
-- Gestión reactiva de información mediante Signals.
-- Validaciones de formularios.
-- Carga diferida de componentes.
-- Separación de responsabilidades.
-
-## Limitaciones actuales
-
-- Los datos se almacenan temporalmente en memoria.
-- No existe una conexión real con una base de datos.
-- La autenticación y autorización son simuladas.
-- Los comprobantes no tienen validez tributaria.
-- No existe comunicación con un servidor backend.
-- No se deben utilizar datos reales de pacientes.
-- El sistema todavía no está preparado para producción.
-
-## Próxima etapa
-
-- Desarrollo del backend.
-- Integración con PostgreSQL.
-- Implementación de una API REST.
-- Autenticación y autorización reales.
-- Persistencia de información.
-- Integración del frontend con el backend.
-- Pruebas de seguridad.
-- Preparación para el despliegue en producción.
+- `main`: versiones estables.
+- `develop`: desarrollo e integración de funcionalidades.

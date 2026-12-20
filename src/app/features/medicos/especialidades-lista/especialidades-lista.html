@@ -1,0 +1,160 @@
+<section class="medicos">
+  <div class="encabezado">
+    <div>
+      <h1>Especialidades médicas</h1>
+      <p>Administración del catálogo de especialidades</p>
+    </div>
+
+    <a routerLink="/medicos" class="btn-ver"> Volver a médicos </a>
+  </div>
+
+  @if (esAdministrador()) {
+    <div class="contenedor">
+      <h2>
+        {{ especialidadEditando() !== null ? 'Editar especialidad' : 'Nueva especialidad' }}
+      </h2>
+
+      <form (ngSubmit)="guardarEspecialidad()">
+        <div class="filtros">
+          <div class="campo-filtro">
+            <label for="nombre">Nombre de la especialidad *</label>
+
+            <input
+              id="nombre"
+              name="nombre"
+              type="text"
+              maxlength="100"
+              [(ngModel)]="nombre"
+              required
+            />
+          </div>
+        </div>
+
+        <div class="acciones">
+          <button type="submit" class="btn-nuevo" [disabled]="guardando() || cargando()">
+            {{
+              guardando()
+                ? 'Guardando...'
+                : especialidadEditando() !== null
+                  ? 'Guardar cambios'
+                  : 'Registrar especialidad'
+            }}
+          </button>
+
+          @if (especialidadEditando() !== null) {
+            <button
+              type="button"
+              class="btn-ver"
+              [disabled]="guardando()"
+              (click)="cancelarEdicion()"
+            >
+              Cancelar
+            </button>
+          }
+        </div>
+      </form>
+    </div>
+  }
+
+  <div class="contenedor">
+    <h2>Especialidades registradas</h2>
+
+    @if (mensajeError()) {
+      <p role="alert">{{ mensajeError() }}</p>
+    }
+
+    @if (cargando()) {
+      <p role="status">Cargando especialidades...</p>
+    } @else {
+      <div class="tabla-contenedor">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Nombre</th>
+              <th scope="col">Estado</th>
+
+              @if (esAdministrador()) {
+                <th scope="col">Acciones</th>
+              }
+            </tr>
+          </thead>
+
+          <tbody>
+            @for (especialidad of especialidades(); track especialidad.id) {
+              <tr>
+                <td>{{ especialidad.nombre }}</td>
+
+                <td>
+                  <span
+                    class="estado"
+                    [class.activo]="especialidad.estado"
+                    [class.inactivo]="!especialidad.estado"
+                  >
+                    {{ especialidad.estado ? 'Activa' : 'Inactiva' }}
+                  </span>
+                </td>
+
+                @if (esAdministrador()) {
+                  <td>
+                    <div class="acciones">
+                      <button
+                        type="button"
+                        class="btn-editar"
+                        [disabled]="guardando()"
+                        (click)="editarEspecialidad(especialidad)"
+                      >
+                        Editar
+                      </button>
+
+                      <button
+                        type="button"
+                        class="btn-estado"
+                        [class.desactivar]="especialidad.estado"
+                        [class.activar]="!especialidad.estado"
+                        [disabled]="guardando()"
+                        (click)="solicitarCambioEstado(especialidad)"
+                      >
+                        {{ especialidad.estado ? 'Desactivar' : 'Activar' }}
+                      </button>
+                    </div>
+                  </td>
+                }
+              </tr>
+            } @empty {
+              <tr>
+                <td [attr.colspan]="esAdministrador() ? 3 : 2" class="sin-resultados">
+                  No existen especialidades para mostrar.
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <button
+        type="button"
+        class="btn-ver"
+        [disabled]="guardando()"
+        (click)="cargarEspecialidades()"
+      >
+        Actualizar listado
+      </button>
+    }
+  </div>
+</section>
+
+@if (especialidadSeleccionada(); as especialidad) {
+  <app-confirm-dialog
+    titulo="Confirmar cambio de estado"
+    [mensaje]="
+      '¿Desea ' +
+      (especialidad.estado ? 'desactivar' : 'activar') +
+      ' la especialidad ' +
+      especialidad.nombre +
+      '?'
+    "
+    [textoConfirmar]="especialidad.estado ? 'Desactivar' : 'Activar'"
+    (confirmado)="confirmarCambioEstado()"
+    (cancelado)="cancelarCambioEstado()"
+  />
+}

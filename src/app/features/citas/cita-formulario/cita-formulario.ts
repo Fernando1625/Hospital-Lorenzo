@@ -1,12 +1,23 @@
-import { Component, inject } from '@angular/core';
+import { Component, DestroyRef, inject, signal } from '@angular/core';
+
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
-import { PacientesService } from '../../../core/services/pacientes';
-import { MedicosService } from '../../../core/services/medicos';
-import { HorariosService } from '../../../core/services/horarios';
-import { CitasService } from '../../../core/services/citas';
+import { EMPTY, Subject, catchError, forkJoin, map, merge, of, switchMap, timer } from 'rxjs';
+
+import { PacientesApiService } from '../../../core/services/pacientes-api';
+
+import { EspecialidadApi, MedicoApi, MedicosApiService } from '../../../core/services/medicos-api';
+
+import { CitasApiService } from '../../../core/services/citas-api';
+import { IntervaloDisponible } from '../../../core/services/horarios-api';
 import { NotificacionesService } from '../../../core/services/notificaciones';
+import { SesionService } from '../../../core/services/sesion';
+import { Paciente } from '../../../shared/models/paciente.model';
+import { mensajeErrorApi } from '../../../core/config/api';
 
 @Component({
   selector: 'app-cita-formulario',
@@ -18,195 +29,362 @@ import { NotificacionesService } from '../../../core/services/notificaciones';
 export class CitaFormulario {
   private fb = inject(FormBuilder);
   private router = inject(Router);
-
-  private pacientesService = inject(PacientesService);
-  private medicosService = inject(MedicosService);
-  private horariosService = inject(HorariosService);
-  private citasService = inject(CitasService);
-  private notificaciones = inject(NotificacionesService);
-
-  mensajeError = '';
-
-  pacientes = this.pacientesService.pacientes;
-  medicos = this.medicosService.medicos;
-
   private route = inject(ActivatedRoute);
+  private destroyRef = inject(DestroyRef);
+
+  private pacientesService = inject(PacientesApiService);
+  private medicosService = inject(MedicosApiService);
+  private citasService = inject(CitasApiService);
+  private notificaciones = inject(NotificacionesService);
+  private sesionService = inject(SesionService);
+
+  private consultasDisponibilidad = new Subject<string>();
 
   modoEdicion = false;
-  citaNoEncontrada = false;
   citaId: number | null = null;
 
-  constructor() {
-    const idParametro = this.route.snapshot.paramMap.get('id');
+  cargando = signal(true);
+  guardando = signal(false);
+  cargaCorrecta = signal(false);
 
-    if (idParametro !== null) {
-      this.modoEdicion = true;
+  consultandoDisponibilidad = signal(false);
+  buscandoPacientes = signal(false);
+  buscandoMedicos = signal(false);
 
-      const id = Number(idParametro);
+  mensajeError = signal('');
+  mensajeDisponibilidad = signal('');
 
-      if (!Number.isInteger(id) || id <= 0) {
-        this.citaNoEncontrada = true;
-        return;
-      }
-
-      const cita = this.citasService.obtenerCitaPorId(id);
-
-      if (!cita || !['Programada', 'Confirmada'].includes(cita.estado)) {
-        this.citaNoEncontrada = true;
-        return;
-      }
-
-      this.citaId = cita.id;
-
-      // Cargar datos existentes
-      this.formulario.patchValue({
-        pacienteId: cita.pacienteId,
-        medicoId: cita.medicoId,
-        especialidad: cita.especialidad,
-        fecha: cita.fecha,
-        horaInicio: cita.horaInicio,
-        motivo: cita.motivo,
-      });
-    }
-  }
-
-  // Pacientes habilitados
-  get pacientesActivos() {
-    return this.pacientes().filter((p) => p.estado);
-  }
-
-  // Médicos habilitados
-  get medicosActivos() {
-    return this.medicos().filter((m) => m.estado);
-  }
+  pacientes = signal<Paciente[]>([]);
+  medicos = signal<MedicoApi[]>([]);
+  especialidades = signal<EspecialidadApi[]>([]);
+  horasDisponibles = signal<IntervaloDisponible[]>([]);
 
   formulario = this.fb.nonNullable.group({
     pacienteId: [0, [Validators.required, Validators.min(1)]],
     medicoId: [0, [Validators.required, Validators.min(1)]],
-    especialidad: ['', Validators.required],
+    especialidadId: [0, [Validators.required, Validators.min(1)]],
     fecha: ['', Validators.required],
     horaInicio: ['', Validators.required],
+
     motivo: ['', [Validators.required, Validators.maxLength(300)]],
   });
 
-  // Fecha actual para limitar el calendario
+  constructor() {
+    const rol = this.sesionService.usuarioActual()?.rol;
+
+    if (rol !== 'Administrador' && rol !== 'Recepción') {
+      this.mensajeError.set('No tiene permisos para registrar o reprogramar citas.');
+
+      this.cargando.set(false);
+      return;
+    }
+
+    const parametro = this.route.snapshot.paramMap.get('id');
+
+    if (parametro !== null) {
+      this.modoEdicion = true;
+
+      const id = Number(parametro);
+
+      if (!Number.isSafeInteger(id) || id <= 0) {
+        this.mensajeError.set('Identificador de cita inválido.');
+        this.cargando.set(false);
+        return;
+      }
+
+      this.citaId = id;
+    }
+
+    this.configurarDisponibilidad();
+
+    forkJoin({
+      pacientes: this.pacientesService.listarPacientes('', 'activo', 1, 30),
+
+      medicos: this.medicosService.listarMedicos('', 'activo', 1, 30),
+
+      especialidades: this.medicosService.listarEspecialidades(),
+
+      cita: this.citaId !== null ? this.citasService.obtenerCitaPorId(this.citaId) : of(null),
+    })
+      .pipe(
+        switchMap((resultado) =>
+          forkJoin({
+            datos: of(resultado),
+
+            pacienteActual: resultado.cita
+              ? this.pacientesService.obtenerPacientePorId(resultado.cita.pacienteId)
+              : of(null),
+
+            medicoActual: resultado.cita
+              ? this.medicosService.obtenerMedicoPorId(resultado.cita.medicoId)
+              : of(null),
+          }),
+        ),
+
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: ({ datos, pacienteActual, medicoActual }) => {
+          const cita = datos.cita;
+
+          if (cita && !['Programada', 'Confirmada'].includes(cita.estado)) {
+            this.mensajeError.set('La cita no permite reprogramación en su estado actual.');
+
+            this.cargando.set(false);
+            return;
+          }
+
+          const pacientes = datos.pacientes.pacientes.filter((paciente) => paciente.estado);
+
+          const medicos = datos.medicos.medicos.filter((medico) => medico.estado);
+
+          if (pacienteActual?.estado) {
+            this.pacientes.set([
+              pacienteActual,
+              ...pacientes.filter((paciente) => paciente.id !== pacienteActual.id),
+            ]);
+          } else {
+            this.pacientes.set(pacientes);
+          }
+
+          if (medicoActual?.estado) {
+            this.medicos.set([
+              medicoActual,
+              ...medicos.filter((medico) => medico.id !== medicoActual.id),
+            ]);
+          } else {
+            this.medicos.set(medicos);
+          }
+
+          this.especialidades.set(
+            datos.especialidades.filter((especialidad) => especialidad.estado),
+          );
+
+          if (cita) {
+            this.formulario.patchValue(
+              {
+                pacienteId: pacienteActual?.estado ? pacienteActual.id : 0,
+
+                medicoId: medicoActual?.estado ? medicoActual.id : 0,
+
+                especialidadId:
+                  medicoActual?.estado && medicoActual.especialidadIds.includes(cita.especialidadId)
+                    ? cita.especialidadId
+                    : 0,
+
+                fecha: cita.fecha,
+                motivo: cita.motivo,
+              },
+              { emitEvent: false },
+            );
+          }
+
+          this.cargaCorrecta.set(true);
+          this.cargando.set(false);
+
+          if (cita) {
+            this.actualizarDisponibilidad(cita.horaInicio);
+          }
+        },
+
+        error: (error) => {
+          this.mensajeError.set(mensajeErrorApi(error));
+          this.cargando.set(false);
+        },
+      });
+  }
+
   get fechaMinima(): string {
-    const hoy = new Date();
-
-    return (
-      `${hoy.getFullYear()}-` +
-      `${String(hoy.getMonth() + 1).padStart(2, '0')}-` +
-      `${String(hoy.getDate()).padStart(2, '0')}`
-    );
-  }
-
-  // Obtener el médico seleccionado
-  get medicoSeleccionado() {
-    const id = this.formulario.controls.medicoId.value;
-
-    return this.medicosActivos.find((m) => m.id === id);
-  }
-
-  // Especialidades del médico seleccionado
-  get especialidadesDisponibles(): string[] {
-    return this.medicoSeleccionado?.especialidades ?? [];
-  }
-
-  // Limpiar los datos dependientes del médico
-  alCambiarMedico(): void {
-    this.formulario.patchValue({
-      especialidad: '',
-      horaInicio: '',
+    return new Date().toLocaleDateString('sv-SE', {
+      timeZone: 'America/Guayaquil',
     });
-    this.mensajeError = '';
   }
 
-  // Limpiar la hora cuando cambia la fecha
-  alCambiarFecha(): void {
-    this.formulario.controls.horaInicio.setValue('');
-    this.mensajeError = '';
-  }
-
-  // Obtener las horas libres según la jornada del médico
-  get horasDisponibles(): string[] {
+  get especialidadesDisponibles(): EspecialidadApi[] {
     const medicoId = this.formulario.controls.medicoId.value;
-    const pacienteId = this.formulario.controls.pacienteId.value;
-    const fecha = this.formulario.controls.fecha.value;
 
-    if (
-      medicoId <= 0 ||
-      !this.medicoSeleccionado ||
-      pacienteId <= 0 ||
-      !this.citasService.fechaValida(fecha) ||
-      fecha < this.fechaMinima
-    ) {
+    const medico = this.medicos().find((registro) => registro.id === medicoId);
+
+    if (!medico) {
       return [];
     }
 
-    const diaSemana = this.citasService.obtenerDiaSemana(fecha);
+    return this.especialidades().filter((especialidad) =>
+      medico.especialidadIds.includes(especialidad.id),
+    );
+  }
 
-    const jornadas = this.horariosService
-      .obtenerPorMedico(medicoId)
-      .filter((h) => h.diaSemana === diaSemana);
-
-    const horas = new Set<string>();
-
-    for (const jornada of jornadas) {
-      let inicio = this.aMinutos(jornada.horaInicio);
-      const fin = this.aMinutos(jornada.horaFin);
-
-      // Generar espacios de 30 minutos
-      while (inicio + 30 <= fin) {
-        const horaInicio = this.aHora(inicio);
-        const horaFin = this.aHora(inicio + 30);
-
-        const conflictoMedico = this.citasService.existeConflicto(
-          medicoId,
-          fecha,
-          horaInicio,
-          horaFin,
-          this.citaId ?? undefined,
-        );
-
-        const conflictoPaciente = this.citasService.pacienteTieneConflicto(
-          pacienteId,
-          fecha,
-          horaInicio,
-          horaFin,
-          this.citaId ?? undefined,
-        );
-
-        const ahora = new Date();
-        const horaActual = this.aHora(ahora.getHours() * 60 + ahora.getMinutes());
-
-        const horarioPasado = fecha === this.fechaMinima && horaInicio <= horaActual;
-
-        if (!conflictoMedico && !conflictoPaciente && !horarioPasado) {
-          horas.add(horaInicio);
-        }
-
-        inicio += 30;
-      }
+  buscarPacientes(buscar: string): void {
+    if (this.buscandoPacientes()) {
+      return;
     }
 
-    return [...horas].sort();
+    this.buscandoPacientes.set(true);
+
+    this.pacientesService
+      .listarPacientes(buscar.trim(), 'activo', 1, 30)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (resultado) => {
+          const seleccionado = this.pacientes().find(
+            (paciente) => paciente.id === this.formulario.controls.pacienteId.value,
+          );
+
+          const pacientes = resultado.pacientes.filter((paciente) => paciente.estado);
+
+          this.pacientes.set(
+            seleccionado && !pacientes.some((paciente) => paciente.id === seleccionado.id)
+              ? [seleccionado, ...pacientes]
+              : pacientes,
+          );
+
+          this.buscandoPacientes.set(false);
+        },
+
+        error: (error) => {
+          this.buscandoPacientes.set(false);
+          this.notificaciones.error(mensajeErrorApi(error));
+        },
+      });
   }
 
-  private aMinutos(hora: string): number {
-    const [h, m] = hora.split(':').map(Number);
-    return h * 60 + m;
+  buscarMedicos(buscar: string): void {
+    if (this.buscandoMedicos()) {
+      return;
+    }
+
+    this.buscandoMedicos.set(true);
+
+    this.medicosService
+      .listarMedicos(buscar.trim(), 'activo', 1, 30)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (resultado) => {
+          const seleccionado = this.medicos().find(
+            (medico) => medico.id === this.formulario.controls.medicoId.value,
+          );
+
+          const medicos = resultado.medicos.filter((medico) => medico.estado);
+
+          this.medicos.set(
+            seleccionado && !medicos.some((medico) => medico.id === seleccionado.id)
+              ? [seleccionado, ...medicos]
+              : medicos,
+          );
+
+          this.buscandoMedicos.set(false);
+        },
+
+        error: (error) => {
+          this.buscandoMedicos.set(false);
+          this.notificaciones.error(mensajeErrorApi(error));
+        },
+      });
   }
 
-  private aHora(minutos: number): string {
-    const h = String(Math.floor(minutos / 60)).padStart(2, '0');
-    const m = String(minutos % 60).padStart(2, '0');
+  private configurarDisponibilidad(): void {
+    this.formulario.controls.medicoId.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        this.formulario.controls.especialidadId.setValue(0);
+        this.mensajeError.set('');
+        this.actualizarDisponibilidad();
+      });
 
-    return `${h}:${m}`;
+    merge(
+      this.formulario.controls.pacienteId.valueChanges,
+      this.formulario.controls.fecha.valueChanges,
+    )
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        this.mensajeError.set('');
+        this.actualizarDisponibilidad();
+      });
+
+    this.consultasDisponibilidad
+      .pipe(
+        switchMap((horaPreferida) => {
+          this.horasDisponibles.set([]);
+          this.mensajeDisponibilidad.set('');
+
+          this.formulario.controls.horaInicio.setValue('');
+
+          const datos = this.formulario.getRawValue();
+
+          if (datos.medicoId <= 0 || datos.pacienteId <= 0 || !datos.fecha) {
+            this.consultandoDisponibilidad.set(false);
+            return EMPTY;
+          }
+
+          if (datos.fecha < this.fechaMinima) {
+            this.mensajeDisponibilidad.set('Seleccione una fecha actual o futura.');
+
+            this.consultandoDisponibilidad.set(false);
+            return EMPTY;
+          }
+
+          this.consultandoDisponibilidad.set(true);
+
+          return timer(250).pipe(
+            switchMap(() =>
+              this.citasService.consultarDisponibilidad(
+                datos.medicoId,
+                datos.pacienteId,
+                datos.fecha,
+                this.citaId ?? undefined,
+              ),
+            ),
+
+            map((resultado) => ({
+              horarios: resultado.horariosDisponibles,
+              horaPreferida,
+            })),
+
+            catchError((error) => {
+              this.consultandoDisponibilidad.set(false);
+
+              this.mensajeDisponibilidad.set(mensajeErrorApi(error));
+
+              return EMPTY;
+            }),
+          );
+        }),
+
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(({ horarios, horaPreferida }) => {
+        this.horasDisponibles.set(horarios);
+
+        if (horaPreferida && horarios.some((horario) => horario.horaInicio === horaPreferida)) {
+          this.formulario.controls.horaInicio.setValue(horaPreferida);
+        }
+
+        this.consultandoDisponibilidad.set(false);
+
+        if (horarios.length === 0) {
+          this.mensajeDisponibilidad.set('No existen horarios disponibles para esta fecha.');
+        }
+      });
   }
 
-  // Registrar cita
+  actualizarDisponibilidad(horaPreferida = ''): void {
+    this.consultasDisponibilidad.next(horaPreferida);
+  }
+
   guardarCita(): void {
-    this.mensajeError = '';
+    this.mensajeError.set('');
+
+    if (
+      !this.cargaCorrecta() ||
+      this.guardando() ||
+      this.consultandoDisponibilidad() ||
+      this.buscandoPacientes() ||
+      this.buscandoMedicos()
+    ) {
+      return;
+    }
+
+    this.formulario.controls.motivo.setValue(this.formulario.controls.motivo.value.trim());
 
     if (this.formulario.invalid) {
       this.formulario.markAllAsTouched();
@@ -215,51 +393,55 @@ export class CitaFormulario {
 
     const datos = this.formulario.getRawValue();
 
-    if (!datos.motivo.trim()) {
-      this.mensajeError = 'Debe ingresar el motivo de la consulta.';
+    if (
+      !this.especialidadesDisponibles.some(
+        (especialidad) => especialidad.id === datos.especialidadId,
+      )
+    ) {
+      this.mensajeError.set('Seleccione una especialidad válida para el médico.');
+
       return;
     }
 
-    if (!this.horasDisponibles.includes(datos.horaInicio)) {
-      this.mensajeError = 'El horario seleccionado ya no está disponible.';
-      return;
-    }
-
-    const horaFin = this.citasService.calcularHoraFin(datos.horaInicio);
-
-    const citaDatos = {
-      pacienteId: datos.pacienteId,
-      medicoId: datos.medicoId,
-      especialidad: datos.especialidad,
-      fecha: datos.fecha,
-      horaInicio: datos.horaInicio,
-      horaFin,
-      motivo: datos.motivo.trim(),
-    };
-
-    let guardado = false;
-
-    if (this.modoEdicion && this.citaId !== null) {
-      guardado = this.citasService.reprogramarCita(this.citaId, citaDatos);
-    } else if (!this.modoEdicion) {
-      guardado = this.citasService.registrarCita({
-        ...citaDatos,
-        estado: 'Programada',
-      });
-    }
-
-    if (!guardado) {
-      this.mensajeError =
-        'No se pudo guardar la cita. Verifique los datos y el horario disponible.';
-      return;
-    }
-
-    this.notificaciones.exito(
-      this.modoEdicion
-        ? 'La cita médica fue reprogramada correctamente.'
-        : 'La cita médica fue registrada correctamente.',
+    const horario = this.horasDisponibles().find(
+      (intervalo) => intervalo.horaInicio === datos.horaInicio,
     );
 
-    this.router.navigate(['/citas']);
+    if (!horario) {
+      this.mensajeError.set('Seleccione un horario disponible.');
+
+      return;
+    }
+
+    const datosCita = {
+      ...datos,
+      horaFin: horario.horaFin,
+    };
+
+    this.guardando.set(true);
+
+    const peticion =
+      this.citaId !== null
+        ? this.citasService.reprogramarCita(this.citaId, datosCita)
+        : this.citasService.registrarCita(datosCita);
+
+    peticion.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => {
+        this.guardando.set(false);
+
+        this.notificaciones.exito(
+          this.modoEdicion ? 'Cita reprogramada correctamente.' : 'Cita registrada correctamente.',
+        );
+
+        this.router.navigate(['/citas']);
+      },
+
+      error: (error) => {
+        this.guardando.set(false);
+        this.mensajeError.set(mensajeErrorApi(error));
+
+        this.actualizarDisponibilidad(datos.horaInicio);
+      },
+    });
   }
 }

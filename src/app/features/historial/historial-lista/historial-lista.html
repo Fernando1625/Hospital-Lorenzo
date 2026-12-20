@@ -1,24 +1,16 @@
 <section class="historial">
-  <!-- Encabezado -->
   <div class="encabezado">
     <h1>Historial clínico</h1>
     <p>Consulta de expedientes médicos de pacientes</p>
   </div>
 
-  <!-- Indicadores -->
   <div class="estadisticas">
     <div class="tarjeta">
-      <span>Pacientes registrados</span>
-      <h2>{{ totalPacientes }}</h2>
-    </div>
-
-    <div class="tarjeta">
-      <span>Atenciones registradas</span>
-      <h2>{{ totalAtenciones }}</h2>
+      <span>Pacientes encontrados</span>
+      <h2>{{ totalPacientes() }}</h2>
     </div>
   </div>
 
-  <!-- Listado de expedientes -->
   <div class="contenedor">
     <h2>Expedientes de pacientes</h2>
 
@@ -29,71 +21,87 @@
         <input
           id="buscarPaciente"
           type="search"
+          maxlength="100"
           placeholder="Nombre o número de cédula"
           [(ngModel)]="busqueda"
+          (ngModelChange)="aplicarFiltros()"
         />
       </div>
     </div>
 
-    <div class="tabla-contenedor">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">Cédula</th>
-            <th scope="col">Paciente</th>
-            <th scope="col">Estado</th>
-            <th scope="col">Atenciones</th>
-            <th scope="col">Acciones</th>
-          </tr>
-        </thead>
+    @if (cargando()) {
+      <p role="status">Cargando pacientes...</p>
+    } @else if (mensajeError()) {
+      <p role="alert">{{ mensajeError() }}</p>
 
-        <tbody>
-          @for (paciente of pacientesFiltrados; track paciente.id) {
+      <button type="button" class="btn-ver" (click)="cargarPacientes()">Reintentar</button>
+    } @else {
+      <div class="tabla-contenedor">
+        <table>
+          <thead>
             <tr>
-              <td>{{ paciente.cedula }}</td>
-
-              <td>{{ paciente.nombres }} {{ paciente.apellidos }}</td>
-
-              <td>
-                <span
-                  class="estado"
-                  [class.activo]="paciente.estado"
-                  [class.inactivo]="!paciente.estado"
-                >
-                  {{ paciente.estado ? 'Activo' : 'Inactivo' }}
-                </span>
-              </td>
-
-              <td>
-                {{ contarAtenciones(paciente.id) }}
-              </td>
-
-              <td>
-                <a [routerLink]="['/historial', paciente.id]" class="btn-ver"> Ver historial </a>
-              </td>
+              <th scope="col">Cédula</th>
+              <th scope="col">Paciente</th>
+              <th scope="col">Estado</th>
+              <th scope="col">Acciones</th>
             </tr>
-          } @empty {
-            <tr>
-              <td colspan="5" class="sin-resultados">
-                <div class="estado-vacio">
-                  <div class="estado-vacio-icono" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
-                      <circle cx="10" cy="10" r="6" />
-                      <path d="m14.5 14.5 5 5" />
-                    </svg>
-                  </div>
+          </thead>
 
-                  <h3>No se encontraron pacientes</h3>
+          <tbody>
+            @for (paciente of pacientes(); track paciente.id) {
+              <tr>
+                <td>{{ paciente.cedula }}</td>
 
-                  <p>Busque un paciente registrado para consultar su historial clínico.</p>
-                </div>
-              </td>
-            </tr>
-          }
-        </tbody>
-      </table>
-    </div>
+                <td>{{ paciente.nombres }} {{ paciente.apellidos }}</td>
 
-    <p class="total">Registros encontrados: {{ pacientesFiltrados.length }}</p>
+                <td>
+                  <span
+                    class="estado"
+                    [class.activo]="paciente.estado"
+                    [class.inactivo]="!paciente.estado"
+                  >
+                    {{ paciente.estado ? 'Activo' : 'Inactivo' }}
+                  </span>
+                </td>
+
+                <td>
+                  <a [routerLink]="['/historial', paciente.id]" class="btn-ver"> Ver historial </a>
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="4" class="sin-resultados">No se encontraron pacientes.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <p class="total">Registros encontrados: {{ totalPacientes() }}</p>
+
+      @if (totalPaginas() > 0) {
+        <div>
+          <button
+            type="button"
+            class="btn-ver"
+            [disabled]="pagina <= 1"
+            (click)="cambiarPagina(pagina - 1)"
+          >
+            Anterior
+          </button>
+
+          <span>Página {{ pagina }} de {{ totalPaginas() }}</span>
+
+          <button
+            type="button"
+            class="btn-ver"
+            [disabled]="pagina >= totalPaginas()"
+            (click)="cambiarPagina(pagina + 1)"
+          >
+            Siguiente
+          </button>
+        </div>
+      }
+    }
   </div>
 </section>

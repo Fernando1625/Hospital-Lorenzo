@@ -40,3 +40,9 @@ export const limitarDisponibilidad = crearLimitador(
     60,
     'Demasiadas solicitudes de disponibilidad'
 );
+
+export const limitarAuditoria = crearLimitador(
+    60 * 1000,
+    60,
+    'Demasiadas solicitudes de consulta de auditoria'
+);

@@ -1,12 +1,17 @@
+﻿import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideRouter } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
-import { Facturas } from './facturas';
+import { FacturasApiService } from './facturas-api';
 
-describe('Facturas', () => {
-  let service: Facturas;
+describe('FacturasApiService', () => {
+  let service: FacturasApiService;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({});
-    service = TestBed.inject(Facturas);
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+    });
+    service = TestBed.inject(FacturasApiService);
   });
 
   it('should be created', () => {

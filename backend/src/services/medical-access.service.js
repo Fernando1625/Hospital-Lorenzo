@@ -5,21 +5,12 @@ import { bloquearUsuario, buscarSesionActiva } from '../repositories/auth.reposi
 
 import { bloquearAdministracion } from '../repositories/user.repository.js';
 
-export const verificarGestionMedica = async (
-    usuarioId,
-    sesionId,
-    cliente,
-    soloAdministrador = false
-) => {
+export const verificarAccesoMedico = async (usuarioId, sesionId, cliente, rolesPermitidos) => {
     await bloquearAdministracion(cliente);
 
     const usuario = await bloquearUsuario(usuarioId, cliente);
 
     const sesion = await buscarSesionActiva(sesionId, usuarioId, cliente);
-
-    const rolesPermitidos = soloAdministrador
-        ? [ROLES.ADMINISTRADOR]
-        : [ROLES.ADMINISTRADOR, ROLES.RECEPCION];
 
     if (!usuario || !usuario.estado || !sesion || !rolesPermitidos.includes(usuario.rol)) {
         throw new AppError(
@@ -30,4 +21,17 @@ export const verificarGestionMedica = async (
     }
 
     return usuario;
+};
+
+export const verificarGestionMedica = async (
+    usuarioId,
+    sesionId,
+    cliente,
+    soloAdministrador = false
+) => {
+    const rolesPermitidos = soloAdministrador
+        ? [ROLES.ADMINISTRADOR]
+        : [ROLES.ADMINISTRADOR, ROLES.RECEPCION];
+
+    return verificarAccesoMedico(usuarioId, sesionId, cliente, rolesPermitidos);
 };

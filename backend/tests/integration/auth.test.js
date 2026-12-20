@@ -728,7 +728,7 @@ for (const caso of [
     });
 }
 
-const simularTransaccionMedica = (contexto, resolver) => {
+const simularTransaccionMedica = (contexto, resolver, rol = 'Administrador') => {
     const consultas = [];
 
     const cliente = {
@@ -760,13 +760,13 @@ const simularTransaccionMedica = (contexto, resolver) => {
                 consulta.includes('FOR UPDATE OF u')
             ) {
                 return {
-                    rows: [crearUsuarioSimulado('Administrador')]
+                    rows: [crearUsuarioSimulado(rol)]
                 };
             }
 
             if (consulta.includes('FROM public.sesiones')) {
                 return {
-                    rows: [crearUsuarioSimulado('Administrador')]
+                    rows: [crearUsuarioSimulado(rol)]
                 };
             }
 
@@ -1389,5 +1389,601 @@ test('Rechaza consultas de disponibilidad en fechas pasadas', async contexto => 
 
     assert.equal(resultado.estado, 422);
     assert.equal(resultado.cuerpo.codigo, 'FECHA_PASADA');
+    assert.ok(consultas.includes('ROLLBACK'));
+});
+
+const datosCitaPrueba = {
+    pacienteId: 60,
+    medicoId: 50,
+    especialidadId: 1,
+    fecha: '2027-01-04',
+    horaInicio: '08:00',
+    horaFin: '08:30',
+    motivo: 'Consulta de control'
+};
+
+const citaPrueba = {
+    id: 90,
+    ...datosCitaPrueba,
+    especialidad: 'Cardiologia',
+    estado: 'Programada'
+};
+
+const simularTransaccionCita = (contexto, opciones = {}) => {
+    const {
+        rol = 'Administrador',
+        estadoMedico = true,
+        estadoPaciente = true,
+        usuarioMedicoId = null,
+        estadoCita = 'Programada',
+        especialidadActiva = true,
+        dentroHorario = true,
+        conflictoMedico = false,
+        conflictoPaciente = false,
+        tiempoLocal = {
+            fecha: '2027-01-03',
+            hora: '10:00'
+        },
+        excluirId = null
+    } = opciones;
+
+    let citaActual = {
+        ...citaPrueba,
+        estado: estadoCita
+    };
+
+    simularConsultaMedica(contexto, rol);
+
+    return simularTransaccionMedica(
+        contexto,
+        (sql, parametros) => {
+            if (
+                sql.includes('FROM public.medicos_especialidades') &&
+                !/\bFROM\s+public\.medicos\b/i.test(sql)
+            ) {
+                return {
+                    rows: [{ existe: especialidadActiva }]
+                };
+            }
+
+            if (/\bFROM\s+public\.medicos\b/i.test(sql)) {
+                return {
+                    rows: [
+                        {
+                            ...medicoPrueba,
+                            usuarioId: usuarioMedicoId,
+                            estado: estadoMedico
+                        }
+                    ]
+                };
+            }
+
+            if (sql.includes('FROM public.pacientes')) {
+                return {
+                    rows: [
+                        {
+                            id: 60,
+                            estado: estadoPaciente
+                        }
+                    ]
+                };
+            }
+
+            if (sql.includes('clock_timestamp()')) {
+                return {
+                    rows: [tiempoLocal]
+                };
+            }
+
+            if (sql.includes('SELECT EXISTS') && sql.includes('FROM public.horarios')) {
+                return {
+                    rows: [{ existe: dentroHorario }]
+                };
+            }
+
+            if (sql.includes('BOOL_OR')) {
+                assert.equal(parametros[5], excluirId);
+
+                return {
+                    rows: [
+                        {
+                            conflictoMedico,
+                            conflictoPaciente
+                        }
+                    ]
+                };
+            }
+
+            if (sql.includes('INSERT INTO public.citas')) {
+                citaActual = {
+                    ...citaPrueba,
+                    estado: 'Programada'
+                };
+
+                return {
+                    rows: [{ id: 90 }]
+                };
+            }
+
+            if (sql.includes('UPDATE public.citas')) {
+                if (parametros.length === 2) {
+                    citaActual = {
+                        ...citaActual,
+                        estado: parametros[1]
+                    };
+                } else {
+                    citaActual = {
+                        ...citaActual,
+                        pacienteId: parametros[1],
+                        medicoId: parametros[2],
+                        especialidadId: parametros[3],
+                        fecha: parametros[4],
+                        horaInicio: parametros[5],
+                        horaFin: parametros[6],
+                        motivo: parametros[7],
+                        estado: 'Programada'
+                    };
+                }
+
+                return { rows: [] };
+            }
+
+            if (sql.includes('FROM public.citas c')) {
+                return {
+                    rows: [citaActual]
+                };
+            }
+
+            if (sql.includes('FROM public.horarios')) {
+                return {
+                    rows: [horarioPrueba]
+                };
+            }
+
+            if (sql.includes('FROM public.citas')) {
+                assert.equal(parametros[3], excluirId);
+
+                return {
+                    rows: [
+                        {
+                            horaInicio: '08:30',
+                            horaFin: '09:00'
+                        }
+                    ]
+                };
+            }
+
+            if (sql.includes('INSERT INTO public.auditoria')) {
+                return { rows: [] };
+            }
+
+            throw new Error('Consulta no prevista');
+        },
+        rol
+    );
+};
+
+test('Citas requiere autenticacion', async () => {
+    const respuesta = await fetch(`${urlBase}/api/v1/citas`);
+
+    const cuerpo = await respuesta.json();
+
+    assert.equal(respuesta.status, 401);
+
+    assert.equal(cuerpo.codigo, 'AUTENTICACION_REQUERIDA');
+});
+
+for (const caso of [
+    {
+        nombre: 'Facturacion no puede consultar citas',
+        rol: 'Facturación',
+        ruta: '/citas',
+        metodo: 'GET'
+    },
+    {
+        nombre: 'Medico no puede registrar citas',
+        rol: 'Médico',
+        ruta: '/citas',
+        metodo: 'POST',
+        datos: datosCitaPrueba
+    },
+    {
+        nombre: 'Medico no puede consultar disponibilidad administrativa',
+        rol: 'Médico',
+        ruta: '/citas/disponibilidad',
+        metodo: 'GET'
+    }
+]) {
+    test(caso.nombre, async contexto => {
+        simularConsultaMedica(contexto, caso.rol);
+
+        const resultado = await solicitudMedica(caso.ruta, caso.metodo, caso.datos);
+
+        assert.equal(resultado.estado, 403);
+
+        assert.equal(resultado.cuerpo.codigo, 'ACCESO_DENEGADO');
+    });
+}
+
+for (const caso of [
+    {
+        nombre: 'Rechaza identificadores invalidos de citas',
+        ruta: '/citas/-1',
+        metodo: 'GET'
+    },
+    {
+        nombre: 'Rechaza citas con duracion incorrecta',
+        ruta: '/citas',
+        metodo: 'POST',
+        datos: {
+            ...datosCitaPrueba,
+            horaFin: '09:00'
+        }
+    },
+    {
+        nombre: 'Impide finalizar una cita mediante cambio directo de estado',
+        ruta: '/citas/90/estado',
+        metodo: 'PATCH',
+        datos: {
+            estado: 'Atendida'
+        }
+    },
+    {
+        nombre: 'Disponibilidad requiere un paciente',
+        ruta: '/citas/disponibilidad?medicoId=50&fecha=2027-01-04',
+        metodo: 'GET'
+    },
+    {
+        nombre: 'Rechaza filtros de citas incorrectos',
+        ruta: '/citas?estado=Eliminada',
+        metodo: 'GET'
+    }
+]) {
+    test(caso.nombre, async contexto => {
+        simularConsultaMedica(contexto, 'Administrador');
+
+        const resultado = await solicitudMedica(caso.ruta, caso.metodo, caso.datos);
+
+        assert.equal(resultado.estado, 422);
+
+        assert.equal(resultado.cuerpo.codigo, 'DATOS_INVALIDOS');
+    });
+}
+
+test('Medico consulta exclusivamente citas de su cuenta', async contexto => {
+    simularConsultaMedica(contexto, 'Médico', (sql, parametros) => {
+        if (sql.includes('FROM public.citas c')) {
+            assert.equal(parametros[5], 1);
+
+            if (sql.includes('COUNT(*)')) {
+                return {
+                    rows: [{ total: 1 }]
+                };
+            }
+
+            return {
+                rows: [citaPrueba]
+            };
+        }
+
+        throw new Error('Consulta no prevista');
+    });
+
+    const resultado = await solicitudMedica('/citas');
+
+    assert.equal(resultado.estado, 200);
+
+    assert.equal(resultado.cuerpo.datos.citas.length, 1);
+
+    assert.equal(resultado.cuerpo.datos.paginacion.total, 1);
+});
+
+test('Medico no puede consultar una cita ajena', async contexto => {
+    simularConsultaMedica(contexto, 'Médico', (sql, parametros) => {
+        if (sql.includes('FROM public.citas c')) {
+            assert.deepEqual(parametros, [90, 1]);
+
+            return { rows: [] };
+        }
+
+        throw new Error('Consulta no prevista');
+    });
+
+    const resultado = await solicitudMedica('/citas/90');
+
+    assert.equal(resultado.estado, 404);
+
+    assert.equal(resultado.cuerpo.codigo, 'CITA_NO_ENCONTRADA');
+});
+
+test('Registra una cita programada dentro de una transaccion', async contexto => {
+    const { consultas, cliente } = simularTransaccionCita(contexto);
+
+    const resultado = await solicitudMedica('/citas', 'POST', datosCitaPrueba);
+
+    assert.equal(resultado.estado, 201);
+
+    assert.equal(resultado.cuerpo.datos.estado, 'Programada');
+
+    assert.ok(consultas.includes('COMMIT'));
+
+    assert.ok(consultas.some(sql => sql.includes('INSERT INTO public.auditoria')));
+
+    assert.equal(cliente.release.mock.callCount(), 1);
+});
+
+for (const caso of [
+    {
+        nombre: 'Rechaza citas con medicos inactivos',
+        opciones: {
+            estadoMedico: false
+        },
+        estado: 409,
+        codigo: 'MEDICO_INACTIVO'
+    },
+    {
+        nombre: 'Rechaza citas con pacientes inactivos',
+        opciones: {
+            estadoPaciente: false
+        },
+        estado: 409,
+        codigo: 'PACIENTE_INACTIVO'
+    },
+    {
+        nombre: 'Rechaza especialidades no disponibles',
+        opciones: {
+            especialidadActiva: false
+        },
+        estado: 409,
+        codigo: 'ESPECIALIDAD_NO_DISPONIBLE'
+    },
+    {
+        nombre: 'Rechaza citas en horarios pasados',
+        opciones: {
+            tiempoLocal: {
+                fecha: '2027-01-05',
+                hora: '10:00'
+            }
+        },
+        estado: 422,
+        codigo: 'FECHA_HORA_PASADA'
+    },
+    {
+        nombre: 'Rechaza citas fuera de la jornada medica',
+        opciones: {
+            dentroHorario: false
+        },
+        estado: 409,
+        codigo: 'FUERA_HORARIO_MEDICO'
+    },
+    {
+        nombre: 'Impide dos citas simultaneas del medico',
+        opciones: {
+            conflictoMedico: true
+        },
+        estado: 409,
+        codigo: 'CONFLICTO_CITA_MEDICO'
+    },
+    {
+        nombre: 'Impide dos citas simultaneas del paciente',
+        opciones: {
+            conflictoPaciente: true
+        },
+        estado: 409,
+        codigo: 'CONFLICTO_CITA_PACIENTE'
+    }
+]) {
+    test(caso.nombre, async contexto => {
+        const { consultas } = simularTransaccionCita(contexto, caso.opciones);
+
+        const resultado = await solicitudMedica('/citas', 'POST', datosCitaPrueba);
+
+        assert.equal(resultado.estado, caso.estado);
+
+        assert.equal(resultado.cuerpo.codigo, caso.codigo);
+
+        assert.ok(consultas.includes('ROLLBACK'));
+        assert.ok(!consultas.includes('COMMIT'));
+
+        assert.ok(!consultas.some(sql => sql.includes('INSERT INTO public.citas')));
+    });
+}
+
+const datosReprogramacionPrueba = {
+    ...datosCitaPrueba,
+    horaInicio: '09:00',
+    horaFin: '09:30'
+};
+
+test('Reprograma una cita confirmada sin generar duplicados', async contexto => {
+    const { consultas } = simularTransaccionCita(contexto, {
+        estadoCita: 'Confirmada',
+        excluirId: 90
+    });
+
+    const resultado = await solicitudMedica('/citas/90', 'PUT', datosReprogramacionPrueba);
+
+    assert.equal(resultado.estado, 200);
+
+    assert.equal(resultado.cuerpo.datos.estado, 'Programada');
+
+    assert.equal(resultado.cuerpo.datos.horaInicio, '09:00');
+
+    assert.ok(consultas.includes('COMMIT'));
+});
+
+test('Revierte una reprogramacion con conflictos', async contexto => {
+    const { consultas } = simularTransaccionCita(contexto, {
+        conflictoMedico: true,
+        excluirId: 90
+    });
+
+    const resultado = await solicitudMedica('/citas/90', 'PUT', datosReprogramacionPrueba);
+
+    assert.equal(resultado.estado, 409);
+
+    assert.equal(resultado.cuerpo.codigo, 'CONFLICTO_CITA_MEDICO');
+
+    assert.ok(consultas.includes('ROLLBACK'));
+});
+
+test('Impide reprogramar citas canceladas', async contexto => {
+    const { consultas } = simularTransaccionCita(contexto, {
+        estadoCita: 'Cancelada'
+    });
+
+    const resultado = await solicitudMedica('/citas/90', 'PUT', datosReprogramacionPrueba);
+
+    assert.equal(resultado.estado, 409);
+
+    assert.equal(resultado.cuerpo.codigo, 'CITA_NO_REPROGRAMABLE');
+
+    assert.ok(consultas.includes('ROLLBACK'));
+});
+
+for (const caso of [
+    {
+        nombre: 'Confirma una cita programada',
+        opciones: {},
+        nuevoEstado: 'Confirmada',
+        estado: 200
+    },
+    {
+        nombre: 'Cancela una cita confirmada',
+        opciones: {
+            estadoCita: 'Confirmada'
+        },
+        nuevoEstado: 'Cancelada',
+        estado: 200
+    },
+    {
+        nombre: 'Rechaza transiciones incorrectas',
+        opciones: {
+            estadoCita: 'Cancelada'
+        },
+        nuevoEstado: 'Confirmada',
+        estado: 409,
+        codigo: 'TRANSICION_CITA_INVALIDA'
+    },
+    {
+        nombre: 'Impide iniciar la atencion anticipadamente',
+        opciones: {
+            estadoCita: 'Confirmada'
+        },
+        nuevoEstado: 'En atención',
+        estado: 409,
+        codigo: 'MOMENTO_CITA_INVALIDO'
+    },
+    {
+        nombre: 'Impide registrar inasistencia antes de finalizar la cita',
+        opciones: {},
+        nuevoEstado: 'No asistió',
+        estado: 409,
+        codigo: 'MOMENTO_CITA_INVALIDO'
+    },
+    {
+        nombre: 'Medico no puede iniciar una cita ajena',
+        opciones: {
+            rol: 'Médico',
+            estadoCita: 'Confirmada',
+            usuarioMedicoId: 2
+        },
+        nuevoEstado: 'En atención',
+        estado: 404,
+        codigo: 'CITA_NO_ENCONTRADA'
+    },
+    {
+        nombre: 'Medico puede iniciar su propia cita',
+        opciones: {
+            rol: 'Médico',
+            estadoCita: 'Confirmada',
+            usuarioMedicoId: 1,
+            tiempoLocal: {
+                fecha: '2027-01-04',
+                hora: '08:00'
+            }
+        },
+        nuevoEstado: 'En atención',
+        estado: 200
+    },
+    {
+        nombre: 'Recepcion no puede iniciar una atencion',
+        opciones: {
+            rol: 'Recepción',
+            estadoCita: 'Confirmada'
+        },
+        nuevoEstado: 'En atención',
+        estado: 403,
+        codigo: 'ACCESO_DENEGADO'
+    },
+    {
+        nombre: 'Permite registrar inasistencia al finalizar el horario',
+        opciones: {
+            tiempoLocal: {
+                fecha: '2027-01-04',
+                hora: '08:30'
+            }
+        },
+        nuevoEstado: 'No asistió',
+        estado: 200
+    }
+]) {
+    test(caso.nombre, async contexto => {
+        const { consultas } = simularTransaccionCita(contexto, caso.opciones);
+
+        const resultado = await solicitudMedica('/citas/90/estado', 'PATCH', {
+            estado: caso.nuevoEstado
+        });
+
+        assert.equal(resultado.estado, caso.estado);
+
+        if (caso.estado === 200) {
+            assert.equal(resultado.cuerpo.datos.estado, caso.nuevoEstado);
+
+            assert.ok(consultas.includes('COMMIT'));
+        } else {
+            assert.equal(resultado.cuerpo.codigo, caso.codigo);
+
+            assert.ok(consultas.includes('ROLLBACK'));
+
+            assert.ok(!consultas.includes('COMMIT'));
+        }
+    });
+}
+
+test('Calcula disponibilidad conjunta para medico y paciente', async contexto => {
+    simularTransaccionCita(contexto, {
+        excluirId: 90
+    });
+
+    const resultado = await solicitudMedica(
+        '/citas/disponibilidad?medicoId=50&pacienteId=60&fecha=2027-01-04&citaId=90'
+    );
+
+    assert.equal(resultado.estado, 200);
+
+    assert.equal(resultado.cuerpo.datos.horariosDisponibles.length, 3);
+
+    assert.ok(
+        !resultado.cuerpo.datos.horariosDisponibles.some(horario => horario.horaInicio === '08:30')
+    );
+});
+
+test('Impide consultar disponibilidad de citas pasadas', async contexto => {
+    const { consultas } = simularTransaccionCita(contexto, {
+        tiempoLocal: {
+            fecha: '2027-01-05',
+            hora: '10:00'
+        }
+    });
+
+    const resultado = await solicitudMedica(
+        '/citas/disponibilidad?medicoId=50&pacienteId=60&fecha=2027-01-04'
+    );
+
+    assert.equal(resultado.estado, 422);
+
+    assert.equal(resultado.cuerpo.codigo, 'FECHA_PASADA');
+
     assert.ok(consultas.includes('ROLLBACK'));
 });

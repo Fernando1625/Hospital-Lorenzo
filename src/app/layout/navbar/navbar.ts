@@ -1,34 +1,58 @@
-import { Component, inject, input, output } from '@angular/core';
+import {
+    Component,
+    inject,
+    input,
+    output,
+    signal
+} from '@angular/core';
 
 import { Router } from '@angular/router';
+import { finalize } from 'rxjs';
+
 import { SesionService } from '../../core/services/sesion';
 
 @Component({
-  selector: 'app-navbar',
-  standalone: true,
-  imports: [],
-  templateUrl: './navbar.html',
-  styleUrl: './navbar.css',
+    selector: 'app-navbar',
+    standalone: true,
+    imports: [],
+    templateUrl: './navbar.html',
+    styleUrl: './navbar.css'
 })
 export class Navbar {
-  private router = inject(Router);
-  private sesionService = inject(SesionService);
+    private readonly router = inject(Router);
+    private readonly sesionService = inject(SesionService);
 
-  readonly usuarioActual = this.sesionService.usuarioActual;
+    readonly usuarioActual = this.sesionService.usuarioActual;
 
-  readonly menuAbierto = input(false);
+    readonly menuAbierto = input(false);
+    readonly alternarMenu = output<void>();
+    readonly cerrando = signal(false);
 
-  readonly alternarMenu = output<void>();
+    cambiarMenu(): void {
+        this.alternarMenu.emit();
+    }
 
-  cambiarMenu(): void {
-    this.alternarMenu.emit();
-  }
+    cerrarSesion(): void {
+        if (this.cerrando()) {
+            return;
+        }
 
-  cerrarSesion(): void {
-    this.sesionService.cerrarSesion();
+        this.cerrando.set(true);
 
-    this.router.navigate(['/login'], {
-      replaceUrl: true,
-    });
-  }
+        this.sesionService
+            .revocarSesion()
+            .pipe(
+                finalize(() => {
+                    this.cerrando.set(false);
+                })
+            )
+            .subscribe({
+                complete: () => {
+                    void this.router.navigate(
+                        ['/login'],
+                        { replaceUrl: true }
+                    );
+                }
+            });
+    }
 }

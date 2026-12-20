@@ -1,12 +1,17 @@
+﻿import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideRouter } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
-import { Citas } from './citas';
+import { CitasApiService } from './citas-api';
 
-describe('Citas', () => {
-  let service: Citas;
+describe('CitasApiService', () => {
+  let service: CitasApiService;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({});
-    service = TestBed.inject(Citas);
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+    });
+    service = TestBed.inject(CitasApiService);
   });
 
   it('should be created', () => {
