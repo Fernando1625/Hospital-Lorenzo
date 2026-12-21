@@ -1,164 +1,187 @@
 <section class="facturacion">
-  <!-- ENCABEZADO -->
   <div class="encabezado">
     <div>
       <h1>Gestión de facturación</h1>
       <p>Consulta y seguimiento de facturas hospitalarias</p>
     </div>
 
-    <!-- Abrir el formulario de una nueva factura -->
     <a routerLink="/facturacion/nueva" class="btn-nueva-factura"> + Nueva factura </a>
   </div>
 
-  <!-- INDICADORES -->
   <div class="estadisticas">
     <div class="tarjeta">
       <span>Total de facturas</span>
-      <h2>{{ totalFacturas }}</h2>
+      <h2>{{ resumen()?.total ?? '—' }}</h2>
     </div>
 
     <div class="tarjeta">
       <span>Facturas pagadas</span>
-      <h2 class="valor-verde">{{ totalPagadas }}</h2>
+      <h2 class="valor-verde">{{ resumen()?.pagadas ?? '—' }}</h2>
     </div>
 
     <div class="tarjeta">
       <span>Facturas pendientes</span>
-      <h2 class="valor-amarillo">{{ totalPendientes }}</h2>
+      <h2 class="valor-amarillo">{{ resumen()?.pendientes ?? '—' }}</h2>
     </div>
   </div>
 
-  <!-- RESUMEN DE IMPORTES -->
-  <div class="resumen-importes">
-    <div>
-      <span>Importe pagado (demostración)</span>
-
-      <strong class="valor-verde"> $ {{ montoPagado | number: '1.2-2' }} </strong>
-    </div>
-
-    <div>
-      <span>Importe pendiente (demostración)</span>
-
-      <strong class="valor-amarillo"> $ {{ montoPendiente | number: '1.2-2' }} </strong>
-    </div>
-  </div>
-
-  <!-- LISTADO -->
-  <div class="contenedor">
-    <div class="titulo-tabla">
+  @if (resumen(); as r) {
+    <div class="resumen-importes">
       <div>
-        <h2>Facturas registradas</h2>
-        <p>Listado de comprobantes ficticios.</p>
+        <span>Pagos registrados</span>
+
+        <strong class="valor-verde"> $ {{ r.montoPagado | number: '1.2-2' }} </strong>
+      </div>
+
+      <div>
+        <span>Pendiente sin notas de crédito</span>
+
+        <strong class="valor-amarillo">
+          $ {{ r.montoPendienteSinNotasCredito | number: '1.2-2' }}
+        </strong>
+      </div>
+
+      <div>
+        <span>Pendiente de conciliación</span>
+
+        <strong> $ {{ r.montoPendienteConciliacion | number: '1.2-2' }} </strong>
       </div>
     </div>
+  }
 
-    <!-- FILTROS -->
+  <div class="contenedor">
+    <h2>Facturas registradas</h2>
+
     <div class="filtros">
       <div class="campo-filtro">
-        <label for="buscarFactura"> Buscar factura </label>
+        <label for="buscarFactura">Buscar factura</label>
 
         <input
           id="buscarFactura"
           type="search"
+          maxlength="100"
           placeholder="Número, paciente o cédula"
           [(ngModel)]="busqueda"
+          (ngModelChange)="aplicarFiltros()"
         />
       </div>
 
       <div class="campo-filtro">
-        <label for="filtroEstadoFactura"> Estado </label>
+        <label for="filtroEstadoFactura">Estado financiero</label>
 
-        <select id="filtroEstadoFactura" [(ngModel)]="filtroEstado">
+        <select
+          id="filtroEstadoFactura"
+          [(ngModel)]="filtroEstado"
+          (ngModelChange)="aplicarFiltros()"
+        >
           <option value="todos">Todos los estados</option>
 
           @for (estado of estados; track estado) {
-            <option [value]="estado">
-              {{ estado }}
-            </option>
+            <option [value]="estado">{{ estado }}</option>
           }
         </select>
       </div>
     </div>
 
-    <!-- TABLA DE FACTURAS -->
-    <div class="tabla-contenedor">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">Número</th>
-            <th scope="col">Fecha</th>
-            <th scope="col">Paciente</th>
-            <th scope="col">Descripción</th>
-            <th scope="col">Total</th>
-            <th scope="col">Estado</th>
-            <th scope="col">Acciones</th>
-          </tr>
-        </thead>
+    @if (cargando()) {
+      <p role="status">Cargando facturas...</p>
+    } @else if (mensajeError()) {
+      <p role="alert">{{ mensajeError() }}</p>
 
-        <tbody>
-          @for (factura of facturasFiltradas; track factura.id) {
+      <button type="button" class="btn-ver-factura" (click)="cargarFacturas()">Reintentar</button>
+    } @else {
+      <div class="tabla-contenedor">
+        <table>
+          <thead>
             <tr>
-              <td class="numero-factura">
-                {{ factura.numero }}
-              </td>
-
-              <td>
-                {{ formatearFecha(factura.fechaEmision) }}
-              </td>
-
-              <td>
-                <div class="paciente-info">
-                  <strong>{{ factura.pacienteNombre }}</strong>
-                  <span>{{ factura.pacienteCedula }}</span>
-                </div>
-              </td>
-
-              <td>
-                {{ factura.descripcion }}
-              </td>
-
-              <td class="monto">$ {{ factura.total | number: '1.2-2' }}</td>
-
-              <td>
-                <span
-                  class="estado"
-                  [class.estado-pagada]="factura.estado === 'Pagada'"
-                  [class.estado-pendiente]="factura.estado === 'Pendiente'"
-                  [class.estado-anulada]="factura.estado === 'Anulada'"
-                >
-                  {{ factura.estado }}
-                </span>
-              </td>
-
-              <!-- Consultar el detalle de la factura -->
-              <td>
-                <a [routerLink]="['/facturacion', factura.id]" class="btn-ver-factura">
-                  Ver factura
-                </a>
-              </td>
+              <th scope="col">Número</th>
+              <th scope="col">Fecha</th>
+              <th scope="col">Paciente</th>
+              <th scope="col">Descripción</th>
+              <th scope="col">Total</th>
+              <th scope="col">Estado financiero</th>
+              <th scope="col">Estado tributario</th>
+              <th scope="col">Acciones</th>
             </tr>
-          } @empty {
-            <tr>
-              <td colspan="7" class="sin-resultados">
-                <div class="estado-vacio">
-                  <div class="estado-vacio-icono" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
-                      <circle cx="10" cy="10" r="6" />
-                      <path d="m14.5 14.5 5 5" />
-                    </svg>
+          </thead>
+
+          <tbody>
+            @for (factura of facturas(); track factura.id) {
+              <tr>
+                <td class="numero-factura">
+                  {{ factura.numero }}
+                </td>
+
+                <td>
+                  {{ factura.fechaEmision | date: 'dd/MM/yyyy' : '-0500' }}
+                </td>
+
+                <td>
+                  <div class="paciente-info">
+                    <strong>{{ factura.pacienteNombre }}</strong>
+                    <span>{{ factura.pacienteCedula }}</span>
                   </div>
+                </td>
 
-                  <h3>No se encontraron facturas</h3>
+                <td>{{ factura.descripcion }}</td>
 
-                  <p>Revise los criterios de búsqueda o registre un nuevo comprobante.</p>
-                </div>
-              </td>
-            </tr>
-          }
-        </tbody>
-      </table>
-    </div>
+                <td class="monto">$ {{ factura.total | number: '1.2-2' }}</td>
 
-    <p class="total-registros">Registros encontrados: {{ facturasFiltradas.length }}</p>
+                <td>
+                  <span
+                    class="estado"
+                    [class.estado-pagada]="factura.estado === 'Pagada'"
+                    [class.estado-pendiente]="factura.estado === 'Pendiente'"
+                    [class.estado-anulada]="factura.estado === 'Anulada'"
+                  >
+                    {{ factura.estado }}
+                  </span>
+                </td>
+
+                <td>
+                  {{ factura.estadoTributario ?? 'Sin emitir' }}
+                </td>
+
+                <td>
+                  <a [routerLink]="['/facturacion', factura.id]" class="btn-ver-factura">
+                    Ver factura
+                  </a>
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="8" class="sin-resultados">No se encontraron facturas.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <p class="total-registros">Registros encontrados: {{ totalRegistros() }}</p>
+
+      @if (totalPaginas() > 0) {
+        <div>
+          <button
+            type="button"
+            class="btn-ver-factura"
+            [disabled]="pagina <= 1"
+            (click)="cambiarPagina(pagina - 1)"
+          >
+            Anterior
+          </button>
+
+          <span>Página {{ pagina }} de {{ totalPaginas() }}</span>
+
+          <button
+            type="button"
+            class="btn-ver-factura"
+            [disabled]="pagina >= totalPaginas()"
+            (click)="cambiarPagina(pagina + 1)"
+          >
+            Siguiente
+          </button>
+        </div>
+      }
+    }
   </div>
 </section>

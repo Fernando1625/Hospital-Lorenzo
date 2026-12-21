@@ -1,12 +1,17 @@
+﻿import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideRouter } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
-import { Historial } from './historial';
+import { HistorialApiService } from './historial-api';
 
-describe('Historial', () => {
-  let service: Historial;
+describe('HistorialApiService', () => {
+  let service: HistorialApiService;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({});
-    service = TestBed.inject(Historial);
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+    });
+    service = TestBed.inject(HistorialApiService);
   });
 
   it('should be created', () => {

@@ -59,6 +59,8 @@
       </div>
     }
 
-    <button type="button" class="btn-salir" (click)="cerrarSesion()">Cerrar sesión</button>
+    <button type="button" class="btn-salir" [disabled]="cerrando()" (click)="cerrarSesion()">
+      {{ cerrando() ? 'Cerrando sesión...' : 'Cerrar sesión' }}
+    </button>
   </div>
 </header>

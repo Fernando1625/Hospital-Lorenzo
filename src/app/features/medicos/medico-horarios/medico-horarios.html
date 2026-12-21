@@ -1,5 +1,7 @@
 <section class="horarios">
-  @if (medico; as m) {
+  @if (cargando()) {
+    <p role="status">Cargando horarios médicos...</p>
+  } @else if (medico(); as m) {
     <div class="encabezado">
       <div>
         <h1>Horarios de atención</h1>
@@ -11,11 +13,14 @@
 
     @if (m.estado) {
       <form [formGroup]="formulario" (ngSubmit)="guardarHorario()" class="tarjeta">
-        <h2>Registrar horario</h2>
+        <h2>
+          {{ horarioEditando() !== null ? 'Editar horario' : 'Registrar horario' }}
+        </h2>
 
         <div class="campos">
           <div class="campo">
             <label for="diaSemana">Día de atención</label>
+
             <select id="diaSemana" formControlName="diaSemana">
               @for (dia of dias; track dia.id) {
                 <option [ngValue]="dia.id">
@@ -27,32 +32,51 @@
 
           <div class="campo">
             <label for="horaInicio">Hora de inicio</label>
+
             <input id="horaInicio" type="time" formControlName="horaInicio" />
           </div>
 
           <div class="campo">
             <label for="horaFin">Hora de finalización</label>
+
             <input id="horaFin" type="time" formControlName="horaFin" />
           </div>
         </div>
 
-        @if (mensajeError) {
+        @if (formulario.invalid && formulario.touched) {
+          <p class="mensaje-error" role="alert">Complete correctamente los campos del horario.</p>
+        }
+
+        @if (mensajeError()) {
           <p class="mensaje-error" role="alert">
-            {{ mensajeError }}
+            {{ mensajeError() }}
           </p>
         }
 
-        <button type="submit" class="btn-guardar">+ Agregar horario</button>
+        <button type="submit" class="btn-guardar" [disabled]="guardando()">
+          {{
+            guardando()
+              ? 'Guardando...'
+              : horarioEditando() !== null
+                ? 'Guardar cambios'
+                : '+ Agregar horario'
+          }}
+        </button>
+
+        @if (horarioEditando() !== null) {
+          <button
+            type="button"
+            class="btn-volver"
+            [disabled]="guardando()"
+            (click)="cancelarEdicion()"
+          >
+            Cancelar edición
+          </button>
+        }
       </form>
     } @else {
       <p class="mensaje-error" role="alert">
-        El médico está inactivo. No se pueden registrar nuevos horarios.
-      </p>
-    }
-
-    @if (mensajeExito) {
-      <p class="mensaje-exito" role="status">
-        {{ mensajeExito }}
+        El médico está inactivo. No se pueden registrar ni modificar horarios.
       </p>
     }
 
@@ -76,8 +100,25 @@
                 <td>{{ nombreDia(horario.diaSemana) }}</td>
                 <td>{{ horario.horaInicio }}</td>
                 <td>{{ horario.horaFin }}</td>
+
                 <td>
-                  <button type="button" class="btn-eliminar" (click)="eliminarHorario(horario.id)">
+                  @if (m.estado) {
+                    <button
+                      type="button"
+                      class="btn-guardar"
+                      [disabled]="guardando()"
+                      (click)="editarHorario(horario)"
+                    >
+                      Editar
+                    </button>
+                  }
+
+                  <button
+                    type="button"
+                    class="btn-eliminar"
+                    [disabled]="guardando()"
+                    (click)="solicitarEliminacion(horario)"
+                  >
                     Eliminar
                   </button>
                 </td>
@@ -94,10 +135,34 @@
       </div>
     </div>
   } @else {
-    <div class="tarjeta" role="alert">
-      <h2>Médico no encontrado</h2>
-      <p>No existe un médico con ese identificador.</p>
+    <div class="tarjeta">
+      <h2>No se pudieron consultar los horarios</h2>
+
+      <p class="mensaje-error" role="alert">
+        {{ mensajeError() }}
+      </p>
+
+      <button type="button" class="btn-guardar" (click)="cargarHorarios()">Reintentar</button>
+
       <a routerLink="/medicos" class="btn-volver"> Volver al listado </a>
     </div>
   }
 </section>
+
+@if (horarioSeleccionado(); as horario) {
+  <app-confirm-dialog
+    titulo="Eliminar horario"
+    [mensaje]="
+      '¿Deseas eliminar el horario del día ' +
+      nombreDia(horario.diaSemana) +
+      ' de ' +
+      horario.horaInicio +
+      ' a ' +
+      horario.horaFin +
+      '?'
+    "
+    textoConfirmar="Eliminar"
+    (confirmado)="confirmarEliminacion()"
+    (cancelado)="cancelarEliminacion()"
+  />
+}

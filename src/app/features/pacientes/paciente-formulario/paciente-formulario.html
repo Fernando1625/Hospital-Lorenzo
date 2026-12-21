@@ -3,95 +3,134 @@
     <h1>
       {{ modoEdicion ? 'Editar paciente' : 'Registrar paciente' }}
     </h1>
-    <p>Complete los datos del nuevo paciente.</p>
+
+    <p>
+      {{
+        modoEdicion ? 'Actualice los datos del paciente.' : 'Complete los datos del nuevo paciente.'
+      }}
+    </p>
   </div>
 
-  <form [formGroup]="formulario" (ngSubmit)="guardarPaciente()" class="tarjeta">
-    <h2>Información personal</h2>
+  @if (cargando()) {
+    <p role="status">Cargando datos del paciente...</p>
+  } @else if (errorCarga()) {
+    <p class="mensaje-error" role="alert">
+      {{ errorCarga() }}
+    </p>
 
-    <p class="obligatorios">Los campos con * son obligatorios.</p>
+    <a routerLink="/pacientes" class="btn-cancelar"> Volver al listado </a>
+  } @else if (pacienteNoEncontrado()) {
+    <div class="tarjeta" role="alert">
+      <h2>Paciente no encontrado</h2>
 
-    <div class="campos">
-      <div class="campo">
-        <label for="cedula">Cédula *</label>
-        <input
-          id="cedula"
-          type="text"
-          maxlength="10"
-          inputmode="numeric"
-          formControlName="cedula"
-        />
-
-        @if (formulario.controls.cedula.touched && formulario.controls.cedula.invalid) {
-          <small class="error"> Ingrese una cédula de 10 dígitos. </small>
-        }
-      </div>
-
-      <div class="campo">
-        <label for="nombres">Nombres *</label>
-        <input id="nombres" type="text" maxlength="60" formControlName="nombres" />
-
-        @if (formulario.controls.nombres.touched && formulario.controls.nombres.invalid) {
-          <small class="error"> Ingrese los nombres del paciente. </small>
-        }
-      </div>
-
-      <div class="campo">
-        <label for="apellidos">Apellidos *</label>
-        <input id="apellidos" type="text" maxlength="60" formControlName="apellidos" />
-
-        @if (formulario.controls.apellidos.touched && formulario.controls.apellidos.invalid) {
-          <small class="error"> Ingrese los apellidos del paciente. </small>
-        }
-      </div>
-
-      <div class="campo">
-        <label for="fechaNacimiento"> Fecha de nacimiento * </label>
-        <input id="fechaNacimiento" type="date" formControlName="fechaNacimiento" />
-
-        @if (
-          formulario.controls.fechaNacimiento.touched && formulario.controls.fechaNacimiento.invalid
-        ) {
-          <small class="error"> Seleccione la fecha de nacimiento. </small>
-        }
-      </div>
-
-      <div class="campo">
-        <label for="telefono">Teléfono</label>
-        <input id="telefono" type="tel" maxlength="10" formControlName="telefono" />
-
-        @if (formulario.controls.telefono.touched && formulario.controls.telefono.invalid) {
-          <small class="error"> Ingrese un celular válido de 10 dígitos. </small>
-        }
-      </div>
-
-      <div class="campo">
-        <label for="correo">Correo electrónico</label>
-        <input id="correo" type="email" formControlName="correo" />
-
-        @if (formulario.controls.correo.touched && formulario.controls.correo.invalid) {
-          <small class="error"> Ingrese un correo electrónico válido. </small>
-        }
-      </div>
-
-      <div class="campo ancho-completo">
-        <label for="direccion">Dirección</label>
-        <input id="direccion" type="text" formControlName="direccion" />
-      </div>
+      <a routerLink="/pacientes" class="btn-cancelar"> Volver al listado </a>
     </div>
+  } @else {
+    <form [formGroup]="formulario" (ngSubmit)="guardarPaciente()" class="tarjeta">
+      <h2>Información personal</h2>
 
-    @if (mensajeError) {
-      <div class="mensaje-error" role="alert">
-        {{ mensajeError }}
+      <p class="obligatorios">Los campos con * son obligatorios.</p>
+
+      <div class="campos">
+        <div class="campo">
+          <label for="cedula">Cédula *</label>
+
+          <input
+            id="cedula"
+            type="text"
+            maxlength="10"
+            inputmode="numeric"
+            formControlName="cedula"
+          />
+
+          @if (formulario.controls.cedula.touched && formulario.controls.cedula.invalid) {
+            <small class="error"> Ingrese una cédula de 10 dígitos. </small>
+          }
+        </div>
+
+        <div class="campo">
+          <label for="nombres">Nombres *</label>
+
+          <input id="nombres" type="text" maxlength="80" formControlName="nombres" />
+
+          @if (formulario.controls.nombres.touched && formulario.controls.nombres.invalid) {
+            <small class="error"> Ingrese los nombres del paciente. </small>
+          }
+        </div>
+
+        <div class="campo">
+          <label for="apellidos">Apellidos *</label>
+
+          <input id="apellidos" type="text" maxlength="80" formControlName="apellidos" />
+
+          @if (formulario.controls.apellidos.touched && formulario.controls.apellidos.invalid) {
+            <small class="error"> Ingrese los apellidos del paciente. </small>
+          }
+        </div>
+
+        <div class="campo">
+          <label for="fechaNacimiento"> Fecha de nacimiento * </label>
+
+          <input
+            id="fechaNacimiento"
+            type="date"
+            min="1900-01-01"
+            [max]="fechaMaxima"
+            formControlName="fechaNacimiento"
+          />
+
+          @if (
+            formulario.controls.fechaNacimiento.touched &&
+            formulario.controls.fechaNacimiento.invalid
+          ) {
+            <small class="error"> Seleccione la fecha de nacimiento. </small>
+          }
+        </div>
+
+        <div class="campo">
+          <label for="telefono">Teléfono *</label>
+
+          <input id="telefono" type="tel" maxlength="10" formControlName="telefono" />
+
+          @if (formulario.controls.telefono.touched && formulario.controls.telefono.invalid) {
+            <small class="error"> Ingrese un teléfono de 10 dígitos. </small>
+          }
+        </div>
+
+        <div class="campo">
+          <label for="correo">Correo electrónico *</label>
+
+          <input id="correo" type="email" maxlength="120" formControlName="correo" />
+
+          @if (formulario.controls.correo.touched && formulario.controls.correo.invalid) {
+            <small class="error"> Ingrese un correo electrónico válido. </small>
+          }
+        </div>
+
+        <div class="campo ancho-completo">
+          <label for="direccion">Dirección *</label>
+
+          <input id="direccion" type="text" maxlength="250" formControlName="direccion" />
+
+          @if (formulario.controls.direccion.touched && formulario.controls.direccion.invalid) {
+            <small class="error"> Ingrese una dirección válida. </small>
+          }
+        </div>
       </div>
-    }
 
-    <div class="botones">
-      <a routerLink="/pacientes" class="btn-cancelar"> Cancelar </a>
+      @if (mensajeError()) {
+        <div class="mensaje-error" role="alert">
+          {{ mensajeError() }}
+        </div>
+      }
 
-      <button type="submit" class="btn-guardar" [disabled]="pacienteNoEncontrado">
-        {{ modoEdicion ? 'Guardar cambios' : 'Guardar paciente' }}
-      </button>
-    </div>
-  </form>
+      <div class="botones">
+        <a routerLink="/pacientes" class="btn-cancelar"> Cancelar </a>
+
+        <button type="submit" class="btn-guardar" [disabled]="procesando()">
+          {{ procesando() ? 'Guardando...' : modoEdicion ? 'Guardar cambios' : 'Guardar paciente' }}
+        </button>
+      </div>
+    </form>
+  }
 </section>

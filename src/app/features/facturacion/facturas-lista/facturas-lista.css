@@ -285,7 +285,6 @@ td {
   outline-offset: 3px;
 }
 
-
 /* Botón para consultar una factura */
 .btn-ver-factura {
   display: inline-block;
@@ -307,5 +306,3 @@ td {
   outline: 3px solid #f59e0b;
   outline-offset: 2px;
 }
-
-

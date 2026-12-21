@@ -1,14 +1,20 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, signal, DestroyRef } from '@angular/core';
 
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormBuilder, FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
+
+import { HttpErrorResponse } from '@angular/common/http';
 
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
+import { forkJoin, finalize, of } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+
 import { UsuariosService } from '../../../core/services/usuarios';
+import { SesionService } from '../../../core/services/sesion';
+import { NotificacionesService } from '../../../core/services/notificaciones';
 
 import { RolUsuario } from '../../../shared/models/usuario.model';
-
-import { NotificacionesService } from '../../../core/services/notificaciones';
+import { mensajeErrorApi } from '../../../core/config/api';
 
 @Component({
   selector: 'app-usuario-formulario',
@@ -18,146 +24,229 @@ import { NotificacionesService } from '../../../core/services/notificaciones';
   styleUrl: './usuario-formulario.css',
 })
 export class UsuarioFormulario {
-  private fb = inject(FormBuilder);
-  private router = inject(Router);
-  private route = inject(ActivatedRoute);
-  private usuariosService = inject(UsuariosService);
-  private notificaciones = inject(NotificacionesService);
+  private readonly fb = inject(FormBuilder);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  private readonly usuariosService = inject(UsuariosService);
+  private readonly sesionService = inject(SesionService);
+  private readonly notificaciones = inject(NotificacionesService);
+  private readonly destroyRef = inject(DestroyRef);
 
-  // Control del formulario
   modoEdicion = false;
-  usuarioNoEncontrado = false;
   usuarioId: number | null = null;
-  mensajeError = '';
 
-  // Roles disponibles
-  roles: RolUsuario[] = ['Administrador', 'Médico', 'Recepción', 'Facturación'];
+  readonly roles = signal<RolUsuario[]>([]);
+  readonly cargando = signal(true);
+  readonly procesando = signal(false);
+  readonly usuarioNoEncontrado = signal(false);
+  readonly estadoActual = signal(true);
+  readonly errorCarga = signal('');
+  readonly mensajeError = signal('');
 
-  // Formulario reactivo
-  formulario = this.fb.nonNullable.group({
-    nombres: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(60)]],
+  readonly contrasenaRestablecer = new FormControl('', {
+    nonNullable: true,
+  });
 
-    apellidos: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(60)]],
+  readonly formulario = this.fb.nonNullable.group({
+    nombres: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(80)]],
+
+    apellidos: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(80)]],
 
     nombreUsuario: [
       '',
       [
         Validators.required,
         Validators.minLength(4),
-        Validators.maxLength(30),
+        Validators.maxLength(40),
         Validators.pattern(/^[a-zA-Z0-9._-]+$/),
       ],
     ],
 
     correo: ['', [Validators.required, Validators.email, Validators.maxLength(120)]],
 
-    rol: ['Recepción' as RolUsuario, [Validators.required]],
+    rol: ['Recepción' as RolUsuario, Validators.required],
 
-    estado: [true],
+    contrasena: [''],
   });
 
   constructor() {
-    // Comprobar si la ruta contiene un identificador
-    const idParametro = this.route.snapshot.paramMap.get('id');
+    const parametro = this.route.snapshot.paramMap.get('id');
 
-    // Si no hay ID, estamos registrando un usuario
-    if (idParametro === null) {
-      return;
+    if (parametro !== null) {
+      this.modoEdicion = true;
+
+      const id = Number(parametro);
+
+      if (!Number.isInteger(id) || id <= 0) {
+        this.usuarioNoEncontrado.set(true);
+        this.cargando.set(false);
+        return;
+      }
+
+      this.usuarioId = id;
+    } else {
+      this.formulario.controls.contrasena.setValidators(Validators.required);
+
+      this.formulario.controls.contrasena.updateValueAndValidity();
     }
 
-    this.modoEdicion = true;
+    forkJoin({
+      roles: this.usuariosService.listarRoles(),
 
-    const id = Number(idParametro);
+      usuario:
+        this.usuarioId !== null
+          ? this.usuariosService.obtenerUsuarioPorId(this.usuarioId)
+          : of(null),
+    })
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.cargando.set(false)),
+      )
+      .subscribe({
+        next: (resultado) => {
+          this.roles.set(resultado.roles);
 
-    if (!Number.isInteger(id) || id <= 0) {
-      this.usuarioNoEncontrado = true;
-      return;
-    }
+          if (resultado.usuario) {
+            this.formulario.patchValue(resultado.usuario);
 
-    const usuario = this.usuariosService.obtenerUsuarioPorId(id);
+            this.estadoActual.set(resultado.usuario.estado);
 
-    if (!usuario) {
-      this.usuarioNoEncontrado = true;
-      return;
-    }
+            if (resultado.usuario.id === this.sesionService.usuarioActual()?.id) {
+              this.formulario.controls.rol.disable();
+            }
+          }
+        },
 
-    // Guardar el ID del usuario
-    this.usuarioId = usuario.id;
-
-    // Cargar sus datos en el formulario
-    this.formulario.patchValue({
-      nombres: usuario.nombres,
-      apellidos: usuario.apellidos,
-      nombreUsuario: usuario.nombreUsuario,
-      correo: usuario.correo,
-      rol: usuario.rol,
-      estado: usuario.estado,
-    });
+        error: (error) => {
+          if (error instanceof HttpErrorResponse && error.status === 404) {
+            this.usuarioNoEncontrado.set(true);
+          } else {
+            this.errorCarga.set(mensajeErrorApi(error));
+          }
+        },
+      });
   }
 
-  // Guardar nuevo usuario o cambios
-  guardarUsuario(): void {
-    this.mensajeError = '';
+  private contrasenaValida(valor: string): boolean {
+    return (
+      Array.from(valor).length >= 15 &&
+      new TextEncoder().encode(valor).length <= 72 &&
+      valor.trim().length > 0
+    );
+  }
 
-    if (this.usuarioNoEncontrado) {
+  guardarUsuario(): void {
+    if (this.procesando() || this.cargando() || this.errorCarga() || this.usuarioNoEncontrado()) {
       return;
     }
+
+    this.mensajeError.set('');
 
     if (this.formulario.invalid) {
       this.formulario.markAllAsTouched();
-      this.mensajeError = 'Revise los campos obligatorios del formulario.';
+
+      this.mensajeError.set('Revise los campos obligatorios del formulario.');
+
       return;
     }
 
-    const datos = this.formulario.getRawValue();
+    const valores = this.formulario.getRawValue();
 
-    // Validar campos que contienen solo espacios
+    const datos = {
+      nombres: valores.nombres.trim(),
+      apellidos: valores.apellidos.trim(),
+      nombreUsuario: valores.nombreUsuario.trim().toLowerCase(),
+      correo: valores.correo.trim().toLowerCase(),
+      rol: valores.rol,
+    };
+
     if (
-      !datos.nombres.trim() ||
-      !datos.apellidos.trim() ||
-      !datos.nombreUsuario.trim() ||
-      !datos.correo.trim()
+      datos.nombres.length < 2 ||
+      datos.apellidos.length < 2 ||
+      !this.roles().includes(datos.rol)
     ) {
-      this.mensajeError = 'Los campos obligatorios no pueden estar vacíos.';
+      this.mensajeError.set('Los datos del usuario no son válidos.');
+
       return;
     }
 
-    if (!this.roles.includes(datos.rol)) {
-      this.mensajeError = 'Seleccione un rol válido.';
+    if (!this.modoEdicion && !this.contrasenaValida(valores.contrasena)) {
+      this.mensajeError.set(
+        'La contraseña debe tener al menos 15 caracteres y no superar 72 bytes.',
+      );
+
       return;
     }
 
-    // Verificar nombre de usuario duplicado
-    if (
-      this.usuariosService.existeNombreUsuario(datos.nombreUsuario, this.usuarioId ?? undefined)
-    ) {
-      this.mensajeError = 'El nombre de usuario ya se encuentra registrado.';
+    const solicitud =
+      this.usuarioId !== null
+        ? this.usuariosService.actualizarUsuario(this.usuarioId, datos)
+        : this.usuariosService.registrarUsuario({
+            ...datos,
+            contrasena: valores.contrasena,
+          });
+
+    this.procesando.set(true);
+
+    solicitud
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.procesando.set(false)),
+      )
+      .subscribe({
+        next: (usuario) => {
+          this.sesionService.actualizarPerfil(usuario);
+
+          this.formulario.controls.contrasena.reset();
+
+          this.notificaciones.exito('Los datos del usuario se guardaron correctamente.');
+
+          void this.router.navigate(['/usuarios']);
+        },
+
+        error: (error) => {
+          this.mensajeError.set(mensajeErrorApi(error));
+        },
+      });
+  }
+
+  puedeRestablecer(): boolean {
+    return this.usuarioId !== null && this.usuarioId !== this.sesionService.usuarioActual()?.id;
+  }
+
+  restablecerContrasena(): void {
+    if (this.usuarioId === null || !this.puedeRestablecer() || this.procesando()) {
       return;
     }
 
-    // Verificar correo duplicado
-    if (this.usuariosService.existeCorreo(datos.correo, this.usuarioId ?? undefined)) {
-      this.mensajeError = 'El correo electrónico ya se encuentra registrado.';
+    const contrasena = this.contrasenaRestablecer.value;
+
+    if (!this.contrasenaValida(contrasena)) {
+      this.notificaciones.error(
+        'La contraseña debe tener al menos 15 caracteres y no superar 72 bytes.',
+      );
+
       return;
     }
 
-    let guardado = false;
+    this.procesando.set(true);
 
-    if (this.modoEdicion && this.usuarioId !== null) {
-      // Actualizar usuario existente
-      guardado = this.usuariosService.actualizarUsuario(this.usuarioId, datos);
-    } else if (!this.modoEdicion) {
-      // Registrar un nuevo usuario
-      guardado = this.usuariosService.registrarUsuario(datos);
-    }
+    this.usuariosService
+      .restablecerContrasena(this.usuarioId, contrasena)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.procesando.set(false)),
+      )
+      .subscribe({
+        next: () => {
+          this.contrasenaRestablecer.reset();
 
-    if (!guardado) {
-      this.mensajeError = 'No se pudo guardar el usuario. Verifique los datos.';
-      return;
-    }
+          this.notificaciones.exito('Contraseña restablecida correctamente.');
+        },
 
-    this.notificaciones.exito('Los datos del usuario se guardaron correctamente.');
-
-    this.router.navigate(['/usuarios']);
+        error: (error) => {
+          this.notificaciones.error(mensajeErrorApi(error));
+        },
+      });
   }
 }

@@ -1,10 +1,6 @@
 import { Injectable, signal } from '@angular/core';
 
-export type TipoNotificacion =
-  | 'exito'
-  | 'error'
-  | 'advertencia'
-  | 'informacion';
+export type TipoNotificacion = 'exito' | 'error' | 'advertencia' | 'informacion';
 
 export interface Notificacion {
   id: number;
@@ -13,28 +9,21 @@ export interface Notificacion {
 }
 
 @Injectable({
-  providedIn: 'root'
+  providedIn: 'root',
 })
 export class NotificacionesService {
-
   private contador = 0;
 
   private notificacionesSignal = signal<Notificacion[]>([]);
 
-  readonly notificaciones =
-    this.notificacionesSignal.asReadonly();
+  readonly notificaciones = this.notificacionesSignal.asReadonly();
 
-  mostrar(
-    mensaje: string,
-    tipo: TipoNotificacion = 'informacion',
-    duracion = 5000
-  ): void {
-
+  mostrar(mensaje: string, tipo: TipoNotificacion = 'informacion', duracion = 5000): void {
     const id = ++this.contador;
 
-    this.notificacionesSignal.update(notificaciones => [
+    this.notificacionesSignal.update((notificaciones) => [
       ...notificaciones,
-      { id, tipo, mensaje }
+      { id, tipo, mensaje },
     ]);
 
     if (duracion > 0) {
@@ -61,9 +50,7 @@ export class NotificacionesService {
   }
 
   eliminar(id: number): void {
-    this.notificacionesSignal.update(notificaciones =>
-      notificaciones.filter(n => n.id !== id)
-    );
+    this.notificacionesSignal.update((notificaciones) => notificaciones.filter((n) => n.id !== id));
   }
 
   limpiar(): void {

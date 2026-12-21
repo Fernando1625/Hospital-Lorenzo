@@ -1,11 +1,15 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 
-import { MedicosService } from '../../../core/services/medicos';
-import { Medico } from '../../../shared/models/medico.model';
+import { EMPTY, Subject, catchError, forkJoin, startWith, switchMap, timer } from 'rxjs';
+
+import { EstadoMedico, MedicoApi, MedicosApiService } from '../../../core/services/medicos-api';
+
 import { ConfirmDialog } from '../../../shared/components/confirm-dialog/confirm-dialog';
 import { NotificacionesService } from '../../../core/services/notificaciones';
+import { mensajeErrorApi } from '../../../core/config/api';
 
 @Component({
   selector: 'app-medicos-lista',
@@ -15,76 +19,145 @@ import { NotificacionesService } from '../../../core/services/notificaciones';
   styleUrl: './medico-lista.css',
 })
 export class MedicosLista {
-  private medicosService = inject(MedicosService);
+  private medicosService = inject(MedicosApiService);
   private notificaciones = inject(NotificacionesService);
 
+  private consultas = new Subject<void>();
+
   busqueda = '';
-  filtroEstado = 'todos';
+  filtroEstado: EstadoMedico = 'todos';
 
-  medicos = this.medicosService.medicos;
+  pagina = 1;
+  limite = 10;
 
-  medicoSeleccionado: Medico | null = null;
-  mensajeOperacion = '';
+  medicos = signal<MedicoApi[]>([]);
 
-  get medicosFiltrados(): Medico[] {
-    const texto = this.busqueda.toLowerCase().trim();
+  totalRegistros = signal(0);
+  totalPaginas = signal(0);
 
-    return this.medicos().filter((medico) => {
-      const coincideTexto =
-        medico.cedula.includes(texto) ||
-        medico.nombres.toLowerCase().includes(texto) ||
-        medico.apellidos.toLowerCase().includes(texto) ||
-        medico.especialidades.some((e) => e.toLowerCase().includes(texto));
+  totalMedicos = signal<number | null>(null);
+  medicosActivos = signal<number | null>(null);
+  medicosInactivos = signal<number | null>(null);
 
-      const coincideEstado =
-        this.filtroEstado === 'todos' ||
-        (this.filtroEstado === 'activos' && medico.estado) ||
-        (this.filtroEstado === 'inactivos' && !medico.estado);
+  cargando = signal(true);
+  guardando = signal(false);
+  mensajeError = signal('');
 
-      return coincideTexto && coincideEstado;
-    });
+  medicoSeleccionado = signal<MedicoApi | null>(null);
+
+  constructor() {
+    this.consultas
+      .pipe(
+        startWith(undefined),
+
+        switchMap(() => {
+          this.cargando.set(true);
+          this.mensajeError.set('');
+
+          return timer(250).pipe(
+            switchMap(() =>
+              forkJoin({
+                listado: this.medicosService.listarMedicos(
+                  this.busqueda,
+                  this.filtroEstado,
+                  this.pagina,
+                  this.limite,
+                ),
+
+                activos: this.medicosService.listarMedicos('', 'activo', 1, 1),
+
+                inactivos: this.medicosService.listarMedicos('', 'inactivo', 1, 1),
+              }),
+            ),
+
+            catchError((error) => {
+              this.mensajeError.set(mensajeErrorApi(error));
+              this.medicos.set([]);
+              this.totalRegistros.set(0);
+              this.totalPaginas.set(0);
+              this.totalMedicos.set(null);
+              this.medicosActivos.set(null);
+              this.medicosInactivos.set(null);
+              this.cargando.set(false);
+
+              return EMPTY;
+            }),
+          );
+        }),
+
+        takeUntilDestroyed(),
+      )
+      .subscribe(({ listado, activos, inactivos }) => {
+        const ultimaPagina = Math.max(listado.paginacion.totalPaginas, 1);
+
+        if (this.pagina > ultimaPagina) {
+          this.pagina = ultimaPagina;
+          this.cargarMedicos();
+          return;
+        }
+
+        this.medicos.set(listado.medicos);
+        this.totalRegistros.set(listado.paginacion.total);
+        this.totalPaginas.set(listado.paginacion.totalPaginas);
+
+        this.medicosActivos.set(activos.paginacion.total);
+        this.medicosInactivos.set(inactivos.paginacion.total);
+
+        this.totalMedicos.set(activos.paginacion.total + inactivos.paginacion.total);
+
+        this.cargando.set(false);
+      });
   }
 
-  get totalMedicos(): number {
-    return this.medicos().length;
+  cargarMedicos(): void {
+    this.consultas.next();
   }
 
-  get medicosActivos(): number {
-    return this.medicos().filter((m) => m.estado).length;
+  aplicarFiltros(): void {
+    this.pagina = 1;
+    this.cargarMedicos();
   }
 
-  get medicosInactivos(): number {
-    return this.medicos().filter((m) => !m.estado).length;
-  }
-
-  solicitarCambioEstado(medico: Medico): void {
-    this.mensajeOperacion = '';
-    this.medicoSeleccionado = medico;
-  }
-
-  confirmarCambioEstado(): void {
-    if (!this.medicoSeleccionado) {
+  cambiarPagina(pagina: number): void {
+    if (pagina < 1 || pagina > this.totalPaginas()) {
       return;
     }
 
-    const medico = this.medicoSeleccionado;
-    const estabaActivo = medico.estado;
+    this.pagina = pagina;
+    this.cargarMedicos();
+  }
 
-    const actualizado = this.medicosService.cambiarEstadoMedico(medico.id);
-
-    if (actualizado) {
-      this.notificaciones.exito(
-        `El médico ${medico.nombres} ${medico.apellidos} fue ` +
-          `${estabaActivo ? 'desactivado' : 'activado'} correctamente.`,
-      );
-    } else {
-      this.notificaciones.error('No se pudo actualizar el estado del médico.');
-    }
-
-    this.medicoSeleccionado = null;
+  solicitarCambioEstado(medico: MedicoApi): void {
+    this.medicoSeleccionado.set(medico);
   }
 
   cancelarCambioEstado(): void {
-    this.medicoSeleccionado = null;
+    this.medicoSeleccionado.set(null);
+  }
+
+  confirmarCambioEstado(): void {
+    const medico = this.medicoSeleccionado();
+
+    if (!medico || this.guardando()) {
+      return;
+    }
+
+    this.guardando.set(true);
+    this.medicoSeleccionado.set(null);
+
+    this.medicosService.cambiarEstadoMedico(medico.id, !medico.estado).subscribe({
+      next: () => {
+        this.guardando.set(false);
+
+        this.notificaciones.exito('Estado del médico actualizado correctamente.');
+
+        this.cargarMedicos();
+      },
+
+      error: (error) => {
+        this.guardando.set(false);
+        this.notificaciones.error(mensajeErrorApi(error));
+      },
+    });
   }
 }

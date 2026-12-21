@@ -3,136 +3,192 @@
     <h1>
       {{ modoEdicion ? 'Reprogramar cita médica' : 'Programar cita médica' }}
     </h1>
+
     <p>Complete los datos para agendar una consulta.</p>
   </div>
 
-  @if (citaNoEncontrada) {
+  @if (cargando()) {
+    <p role="status">Cargando información...</p>
+  } @else if (!cargaCorrecta()) {
     <div class="mensaje-error" role="alert">
-      La cita no existe o no permite reprogramación.
+      {{ mensajeError() }}
+
       <a routerLink="/citas">Volver al listado</a>
     </div>
-  }
+  } @else {
+    <form [formGroup]="formulario" (ngSubmit)="guardarCita()" class="tarjeta">
+      <h2>Información de la cita</h2>
 
-  <form
-    [formGroup]="formulario"
-    (ngSubmit)="guardarCita()"
-    class="tarjeta"
-    [hidden]="citaNoEncontrada"
-  >
-    <h2>Información de la cita</h2>
+      <p class="ayuda">
+        Todos los campos son obligatorios. La duración de la consulta es de 30 minutos.
+      </p>
 
-    <p class="ayuda">
-      Todos los campos son obligatorios. La duración de la consulta es de 30 minutos.
-    </p>
+      <div class="campos">
+        <div class="campo">
+          <label for="buscarPaciente">Buscar paciente</label>
 
-    <div class="campos">
-      <!-- Paciente -->
-      <div class="campo">
-        <label for="pacienteId">Paciente *</label>
+          <input
+            #busquedaPaciente
+            id="buscarPaciente"
+            type="search"
+            maxlength="100"
+            placeholder="Nombre o cédula"
+            (keydown.enter)="$event.preventDefault(); buscarPacientes(busquedaPaciente.value)"
+          />
 
-        <select id="pacienteId" formControlName="pacienteId" (change)="alCambiarFecha()">
-          <option [ngValue]="0">Seleccione un paciente</option>
+          <button
+            type="button"
+            class="btn-cancelar"
+            [disabled]="buscandoPacientes() || guardando()"
+            (click)="buscarPacientes(busquedaPaciente.value)"
+          >
+            {{ buscandoPacientes() ? 'Buscando...' : 'Buscar paciente' }}
+          </button>
 
-          @for (paciente of pacientesActivos; track paciente.id) {
-            <option [ngValue]="paciente.id">
-              {{ paciente.nombres }} {{ paciente.apellidos }} - {{ paciente.cedula }}
-            </option>
+          <label for="pacienteId">Paciente *</label>
+
+          <select id="pacienteId" formControlName="pacienteId">
+            <option [ngValue]="0">Seleccione un paciente</option>
+
+            @for (paciente of pacientes(); track paciente.id) {
+              <option [ngValue]="paciente.id">
+                {{ paciente.nombres }} {{ paciente.apellidos }} - {{ paciente.cedula }}
+              </option>
+            }
+          </select>
+        </div>
+
+        <div class="campo">
+          <label for="buscarMedico">Buscar médico</label>
+
+          <input
+            #busquedaMedico
+            id="buscarMedico"
+            type="search"
+            maxlength="100"
+            placeholder="Nombre o especialidad"
+            (keydown.enter)="$event.preventDefault(); buscarMedicos(busquedaMedico.value)"
+          />
+
+          <button
+            type="button"
+            class="btn-cancelar"
+            [disabled]="buscandoMedicos() || guardando()"
+            (click)="buscarMedicos(busquedaMedico.value)"
+          >
+            {{ buscandoMedicos() ? 'Buscando...' : 'Buscar médico' }}
+          </button>
+
+          <label for="medicoId">Médico *</label>
+
+          <select id="medicoId" formControlName="medicoId">
+            <option [ngValue]="0">Seleccione un médico</option>
+
+            @for (medico of medicos(); track medico.id) {
+              <option [ngValue]="medico.id">{{ medico.nombres }} {{ medico.apellidos }}</option>
+            }
+          </select>
+        </div>
+
+        <div class="campo">
+          <label for="especialidadId">Especialidad *</label>
+
+          <select id="especialidadId" formControlName="especialidadId">
+            <option [ngValue]="0">Seleccione una especialidad</option>
+
+            @for (especialidad of especialidadesDisponibles; track especialidad.id) {
+              <option [ngValue]="especialidad.id">
+                {{ especialidad.nombre }}
+              </option>
+            }
+          </select>
+        </div>
+
+        <div class="campo">
+          <label for="fecha">Fecha de la cita *</label>
+
+          <input id="fecha" type="date" [min]="fechaMinima" formControlName="fecha" />
+        </div>
+
+        <div class="campo">
+          <label for="horaInicio">Horario disponible *</label>
+
+          <select id="horaInicio" formControlName="horaInicio">
+            <option value="">Seleccione una hora</option>
+
+            @for (horario of horasDisponibles(); track horario.horaInicio) {
+              <option [value]="horario.horaInicio">
+                {{ horario.horaInicio }} - {{ horario.horaFin }}
+              </option>
+            }
+          </select>
+
+          @if (consultandoDisponibilidad()) {
+            <small class="aviso" role="status"> Consultando disponibilidad... </small>
           }
-        </select>
-      </div>
 
-      <!-- Médico -->
-      <div class="campo">
-        <label for="medicoId">Médico *</label>
-
-        <select id="medicoId" formControlName="medicoId" (change)="alCambiarMedico()">
-          <option [ngValue]="0">Seleccione un médico</option>
-
-          @for (medico of medicosActivos; track medico.id) {
-            <option [ngValue]="medico.id">{{ medico.nombres }} {{ medico.apellidos }}</option>
+          @if (mensajeDisponibilidad()) {
+            <small class="aviso" role="status">
+              {{ mensajeDisponibilidad() }}
+            </small>
           }
-        </select>
-      </div>
 
-      <!-- Especialidad -->
-      <div class="campo">
-        <label for="especialidad">Especialidad *</label>
-
-        <select id="especialidad" formControlName="especialidad">
-          <option value="">Seleccione una especialidad</option>
-
-          @for (esp of especialidadesDisponibles; track esp) {
-            <option [value]="esp">{{ esp }}</option>
+          @if (
+            formulario.controls.pacienteId.value > 0 &&
+            formulario.controls.medicoId.value > 0 &&
+            formulario.controls.fecha.value
+          ) {
+            <button
+              type="button"
+              class="btn-cancelar"
+              [disabled]="consultandoDisponibilidad() || guardando()"
+              (click)="actualizarDisponibilidad(formulario.controls.horaInicio.value)"
+            >
+              Actualizar disponibilidad
+            </button>
           }
-        </select>
+        </div>
+
+        <div class="campo ancho-completo">
+          <label for="motivo">Motivo de consulta *</label>
+
+          <textarea
+            id="motivo"
+            rows="4"
+            maxlength="300"
+            formControlName="motivo"
+            placeholder="Ingrese el motivo general de la cita"
+          ></textarea>
+        </div>
       </div>
 
-      <!-- Fecha -->
-      <div class="campo">
-        <label for="fecha">Fecha de la cita *</label>
+      @if (formulario.invalid && formulario.touched) {
+        <p class="aviso" role="status">Revise los campos obligatorios y complete la información.</p>
+      }
 
-        <input
-          id="fecha"
-          type="date"
-          [min]="fechaMinima"
-          formControlName="fecha"
-          (change)="alCambiarFecha()"
-        />
-      </div>
+      @if (mensajeError()) {
+        <div class="mensaje-error" role="alert">
+          {{ mensajeError() }}
+        </div>
+      }
 
-      <!-- Hora -->
-      <div class="campo">
-        <label for="horaInicio">Hora disponible *</label>
+      <div class="botones">
+        <a routerLink="/citas" class="btn-cancelar"> Cancelar </a>
 
-        <select id="horaInicio" formControlName="horaInicio">
-          <option value="">Seleccione una hora</option>
-
-          @for (hora of horasDisponibles; track hora) {
-            <option [value]="hora">{{ hora }}</option>
-          }
-        </select>
-
-        @if (
-          formulario.controls.medicoId.value > 0 &&
-          formulario.controls.pacienteId.value > 0 &&
-          formulario.controls.fecha.value &&
-          horasDisponibles.length === 0
-        ) {
-          <small class="aviso"> No hay horarios disponibles para esta fecha. </small>
-        }
-      </div>
-
-      <!-- Motivo -->
-      <div class="campo ancho-completo">
-        <label for="motivo">Motivo de consulta *</label>
-
-        <textarea
-          id="motivo"
-          rows="4"
-          maxlength="300"
-          formControlName="motivo"
-          placeholder="Ingrese el motivo general de la cita"
+        <button
+          type="submit"
+          class="btn-guardar"
+          [disabled]="
+            guardando() ||
+            consultandoDisponibilidad() ||
+            buscandoPacientes() ||
+            buscandoMedicos() ||
+            horasDisponibles().length === 0
+          "
         >
-        </textarea>
+          {{ guardando() ? 'Guardando...' : modoEdicion ? 'Guardar cambios' : 'Guardar cita' }}
+        </button>
       </div>
-    </div>
-
-    @if (formulario.invalid && formulario.touched) {
-      <p class="aviso" role="status">Revise los campos obligatorios y complete la información.</p>
-    }
-
-    @if (mensajeError) {
-      <div class="mensaje-error" role="alert">
-        {{ mensajeError }}
-      </div>
-    }
-
-    <div class="botones">
-      <a routerLink="/citas" class="btn-cancelar"> Cancelar </a>
-
-      <button type="submit" class="btn-guardar">
-        {{ modoEdicion ? 'Guardar cambios' : 'Guardar cita' }}
-      </button>
-    </div>
-  </form>
+    </form>
+  }
 </section>

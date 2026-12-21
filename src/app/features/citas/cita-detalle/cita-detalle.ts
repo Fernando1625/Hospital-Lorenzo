@@ -1,9 +1,10 @@
-import { Component, inject } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 
-import { CitasService } from '../../../core/services/citas';
-import { PacientesService } from '../../../core/services/pacientes';
-import { MedicosService } from '../../../core/services/medicos';
+import { CitaApi, CitasApiService } from '../../../core/services/citas-api';
+
+import { SesionService } from '../../../core/services/sesion';
+import { mensajeErrorApi } from '../../../core/config/api';
 
 @Component({
   selector: 'app-cita-detalle',
@@ -14,21 +15,44 @@ import { MedicosService } from '../../../core/services/medicos';
 })
 export class CitaDetalle {
   private route = inject(ActivatedRoute);
-  private citasService = inject(CitasService);
-  private pacientesService = inject(PacientesService);
-  private medicosService = inject(MedicosService);
+  private citasService = inject(CitasApiService);
+  private sesionService = inject(SesionService);
 
-  cita = this.citasService.obtenerCitaPorId(Number(this.route.snapshot.paramMap.get('id')));
+  cita = signal<CitaApi | null>(null);
 
-  get paciente() {
-    return this.cita ? this.pacientesService.obtenerPacientePorId(this.cita.pacienteId) : undefined;
-  }
+  cargando = signal(true);
+  mensajeError = signal('');
 
-  get medico() {
-    return this.cita ? this.medicosService.obtenerMedicoPorId(this.cita.medicoId) : undefined;
-  }
+  permiteReprogramar = computed(() => {
+    const cita = this.cita();
+    const rol = this.sesionService.usuarioActual()?.rol;
 
-  get permiteReprogramar(): boolean {
-    return this.cita ? ['Programada', 'Confirmada'].includes(this.cita.estado) : false;
+    return (
+      cita !== null &&
+      (rol === 'Administrador' || rol === 'Recepción') &&
+      ['Programada', 'Confirmada'].includes(cita.estado)
+    );
+  });
+
+  constructor() {
+    const id = Number(this.route.snapshot.paramMap.get('id'));
+
+    if (!Number.isSafeInteger(id) || id <= 0) {
+      this.mensajeError.set('Identificador de cita inválido.');
+      this.cargando.set(false);
+      return;
+    }
+
+    this.citasService.obtenerCitaPorId(id).subscribe({
+      next: (cita) => {
+        this.cita.set(cita);
+        this.cargando.set(false);
+      },
+
+      error: (error) => {
+        this.mensajeError.set(mensajeErrorApi(error));
+        this.cargando.set(false);
+      },
+    });
   }
 }

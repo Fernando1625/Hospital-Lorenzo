@@ -1,107 +1,213 @@
-import { Component, inject, signal, computed } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { DecimalPipe } from '@angular/common';
+import { DatePipe, DecimalPipe } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 
-import { PacientesService } from '../../../core/services/pacientes';
-import { FacturasService } from '../../../core/services/facturas';
-import { HistorialService } from '../../../core/services/historial';
+import { EMPTY, Subject, catchError, expand, forkJoin, of, reduce, switchMap } from 'rxjs';
+
+import {
+  AtencionFacturable,
+  CompradorFactura,
+  DatosFactura,
+  FacturasApiService,
+  ImpuestoApi,
+  PacienteFacturacion,
+} from '../../../core/services/facturas-api';
+
 import { NotificacionesService } from '../../../core/services/notificaciones';
+import { mensajeErrorApi } from '../../../core/config/api';
 
 interface ConceptoEditable {
   id: number;
   descripcion: string;
-  cantidad: number;
-  precioUnitario: number;
+  cantidad: number | null;
+  precioUnitario: number | null;
+  impuestoId: number | null;
 }
 
 @Component({
   selector: 'app-factura-formulario',
   standalone: true,
-  imports: [FormsModule, DecimalPipe, RouterLink],
+  imports: [FormsModule, DecimalPipe, DatePipe, RouterLink],
   templateUrl: './facturas-formulario.html',
   styleUrl: './facturas-formulario.css',
 })
 export class FacturaFormulario {
-  private pacientesService = inject(PacientesService);
-  private facturasService = inject(FacturasService);
-  private historialService = inject(HistorialService);
+  private facturasService = inject(FacturasApiService);
   private notificaciones = inject(NotificacionesService);
   private router = inject(Router);
+  private destroyRef = inject(DestroyRef);
 
-  readonly pacientes = this.pacientesService.pacientes;
+  private consultasAtenciones = new Subject<number | null>();
 
+  cargando = signal(true);
+  guardando = signal(false);
+  cargaCorrecta = signal(false);
+
+  buscandoPacientes = signal(false);
+  cargandoAtenciones = signal(false);
+
+  mensajeError = signal('');
+  errorAtenciones = signal('');
+
+  pacientes = signal<PacienteFacturacion[]>([]);
+  atencionesDisponibles = signal<AtencionFacturable[]>([]);
+  impuestos = signal<ImpuestoApi[]>([]);
+
+  hayMasPacientes = signal(false);
+
+  busquedaPaciente = '';
   pacienteId: number | null = null;
   atencionId: number | null = null;
 
-  readonly conceptos = signal<ConceptoEditable[]>([
+  usarOtroComprador = false;
+
+  comprador: CompradorFactura = {
+    nombre: '',
+    identificacion: '',
+    tipoIdentificacion: 'CEDULA',
+    direccion: null,
+    correo: null,
+  };
+
+  conceptos = signal<ConceptoEditable[]>([
     {
       id: 1,
       descripcion: '',
       cantidad: 1,
-      precioUnitario: 0,
+      precioUnitario: null,
+      impuestoId: null,
     },
   ]);
 
   private siguienteId = 2;
+  private maximoCentavos = 99999999999999n;
 
-  mensajeError = '';
-
-  get pacientesActivos() {
-    return this.pacientes().filter((paciente) => paciente.estado);
+  constructor() {
+    this.configurarAtenciones();
+    this.cargarInformacion();
   }
 
-  get pacienteSeleccionado() {
-    if (this.pacienteId === null) {
-      return undefined;
-    }
+  cargarInformacion(): void {
+    this.cargando.set(true);
+    this.mensajeError.set('');
 
-    return this.pacientesService.obtenerPacientePorId(this.pacienteId);
+    forkJoin({
+      pacientes: this.facturasService.listarPacientes(),
+      impuestos: this.facturasService.listarImpuestos(),
+    })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: ({ pacientes, impuestos }) => {
+          this.pacientes.set(pacientes.pacientes);
+          this.hayMasPacientes.set(pacientes.hayMas);
+          this.impuestos.set(impuestos);
+
+          this.cargaCorrecta.set(true);
+          this.cargando.set(false);
+        },
+        error: (error) => {
+          this.cargaCorrecta.set(false);
+          this.mensajeError.set(mensajeErrorApi(error));
+          this.cargando.set(false);
+        },
+      });
   }
 
-  get atencionesDisponibles() {
-    if (this.pacienteId === null) {
-      return [];
+  get pacienteSeleccionado(): PacienteFacturacion | undefined {
+    return this.pacientes().find((paciente) => paciente.id === this.pacienteId);
+  }
+
+  buscarPacientes(): void {
+    if (this.buscandoPacientes()) {
+      return;
     }
 
-    const atencionesFacturadas = new Set(
-      this.facturasService
-        .facturas()
-        .map((factura) => factura.atencionId)
-        .filter((id): id is number => id != null),
-    );
+    this.buscandoPacientes.set(true);
 
-    return this.historialService
-      .atenciones()
-      .filter(
-        (atencion) =>
-          atencion.pacienteId === this.pacienteId && !atencionesFacturadas.has(atencion.id),
-      )
-      .sort((a, b) => b.fechaAtencion.localeCompare(a.fechaAtencion));
+    this.facturasService
+      .listarPacientes(this.busquedaPaciente)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (resultado) => {
+          const seleccionado = this.pacienteSeleccionado;
+
+          this.pacientes.set(
+            seleccionado && !resultado.pacientes.some((paciente) => paciente.id === seleccionado.id)
+              ? [seleccionado, ...resultado.pacientes]
+              : resultado.pacientes,
+          );
+
+          this.hayMasPacientes.set(resultado.hayMas);
+          this.buscandoPacientes.set(false);
+        },
+        error: (error) => {
+          this.buscandoPacientes.set(false);
+          this.notificaciones.error(mensajeErrorApi(error));
+        },
+      });
   }
 
   cambiarPaciente(): void {
     this.atencionId = null;
+    this.consultasAtenciones.next(this.pacienteId);
   }
 
-  formatearFecha(fecha: string): string {
-    const [anio, mes, dia] = fecha.split('-');
+  private configurarAtenciones(): void {
+    this.consultasAtenciones
+      .pipe(
+        switchMap((pacienteId) => {
+          this.atencionesDisponibles.set([]);
+          this.errorAtenciones.set('');
 
-    if (!anio || !mes || !dia) {
-      return fecha;
-    }
+          if (pacienteId === null) {
+            return of([] as AtencionFacturable[]);
+          }
 
-    return `${dia}/${mes}/${anio}`;
+          this.cargandoAtenciones.set(true);
+
+          return this.facturasService.listarAtenciones(pacienteId).pipe(
+            expand((resultado) =>
+              resultado.hayMas
+                ? this.facturasService.listarAtenciones(pacienteId, resultado.pagina + 1)
+                : EMPTY,
+            ),
+
+            reduce(
+              (atenciones, resultado) => [...atenciones, ...resultado.atenciones],
+              [] as AtencionFacturable[],
+            ),
+
+            catchError((error) => {
+              this.errorAtenciones.set(mensajeErrorApi(error));
+              return of([] as AtencionFacturable[]);
+            }),
+          );
+        }),
+
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((atenciones) => {
+        this.atencionesDisponibles.set(atenciones);
+        this.cargandoAtenciones.set(false);
+      });
   }
 
   agregarConcepto(): void {
+    if (this.conceptos().length >= 100) {
+      return;
+    }
+
     this.conceptos.update((conceptos) => [
       ...conceptos,
       {
         id: this.siguienteId++,
         descripcion: '',
         cantidad: 1,
-        precioUnitario: 0,
+        precioUnitario: null,
+        impuestoId: null,
       },
     ]);
   }
@@ -114,123 +220,198 @@ export class FacturaFormulario {
     this.conceptos.update((conceptos) => conceptos.filter((concepto) => concepto.id !== id));
   }
 
-  actualizarDescripcion(id: number, valor: string): void {
+  actualizarConcepto(id: number, cambios: Partial<ConceptoEditable>): void {
     this.conceptos.update((conceptos) =>
-      conceptos.map((concepto) =>
-        concepto.id === id ? { ...concepto, descripcion: valor } : concepto,
-      ),
+      conceptos.map((concepto) => (concepto.id === id ? { ...concepto, ...cambios } : concepto)),
     );
   }
 
-  actualizarCantidad(id: number, evento: Event): void {
-    const campo = evento.target as HTMLInputElement;
-
-    const cantidad = Number.isFinite(campo.valueAsNumber) ? campo.valueAsNumber : 0;
-
-    this.conceptos.update((conceptos) =>
-      conceptos.map((concepto) => (concepto.id === id ? { ...concepto, cantidad } : concepto)),
-    );
-  }
-
-  actualizarPrecio(id: number, evento: Event): void {
-    const campo = evento.target as HTMLInputElement;
-
-    const precioUnitario = Number.isFinite(campo.valueAsNumber) ? campo.valueAsNumber : 0;
-
-    this.conceptos.update((conceptos) =>
-      conceptos.map((concepto) =>
-        concepto.id === id ? { ...concepto, precioUnitario } : concepto,
-      ),
-    );
-  }
-
-  calcularSubtotal(concepto: ConceptoEditable): number {
+  private calcularSubtotal(concepto: ConceptoEditable): bigint | null {
     const cantidad = concepto.cantidad;
     const precio = concepto.precioUnitario;
 
-    if (!Number.isInteger(cantidad) || !Number.isFinite(precio) || cantidad <= 0 || precio <= 0) {
-      return 0;
+    if (
+      cantidad === null ||
+      precio === null ||
+      !Number.isInteger(cantidad) ||
+      cantidad < 1 ||
+      cantidad > 2147483647 ||
+      !Number.isFinite(precio) ||
+      precio < 0.01 ||
+      precio > 9999999999.99
+    ) {
+      return null;
     }
 
-    const precioCentavos = Math.round(precio * 100);
+    const partes = /^(0|[1-9]\d{0,9})(?:\.(\d{1,2}))?$/.exec(String(precio));
 
-    return (cantidad * precioCentavos) / 100;
+    if (!partes) {
+      return null;
+    }
+
+    const centavos = BigInt(partes[1]) * 100n + BigInt((partes[2] ?? '').padEnd(2, '0'));
+
+    const subtotal = BigInt(cantidad) * centavos;
+
+    return subtotal <= this.maximoCentavos ? subtotal : null;
   }
 
-  readonly subtotalGeneral = computed(() => {
-    const centavos = this.conceptos().reduce(
-      (total, concepto) => total + Math.round(this.calcularSubtotal(concepto) * 100),
-      0,
-    );
+  private calcularIva(concepto: ConceptoEditable, subtotal: bigint): bigint | null {
+    const impuesto = this.impuestos().find((registro) => registro.id === concepto.impuestoId);
 
-    return centavos / 100;
+    if (!impuesto) {
+      return null;
+    }
+
+    const partes = /^(\d{1,3})(?:\.(\d{1,4}))?$/.exec(String(impuesto.tarifa));
+
+    if (!partes) {
+      return null;
+    }
+
+    const tarifa = BigInt(partes[1]) * 10000n + BigInt((partes[2] ?? '').padEnd(4, '0'));
+
+    const iva = (subtotal * tarifa + 500000n) / 1000000n;
+
+    return subtotal + iva <= this.maximoCentavos ? iva : null;
+  }
+
+  subtotalConcepto(concepto: ConceptoEditable): number {
+    return Number(this.calcularSubtotal(concepto) ?? 0n) / 100;
+  }
+
+  readonly totales = computed(() => {
+    let subtotal = 0n;
+    let impuestos = 0n;
+    let valido = true;
+    let importesCompletos = true;
+
+    for (const concepto of this.conceptos()) {
+      const descripcion = concepto.descripcion.trim();
+      const base = this.calcularSubtotal(concepto);
+
+      if (!descripcion || descripcion.length > 300) {
+        valido = false;
+      }
+
+      if (base === null) {
+        importesCompletos = false;
+        continue;
+      }
+
+      subtotal += base;
+
+      const iva = this.calcularIva(concepto, base);
+
+      if (iva === null) {
+        importesCompletos = false;
+        continue;
+      }
+
+      impuestos += iva;
+    }
+
+    const total = subtotal + impuestos;
+
+    const dentroLimite = total > 0n && total <= this.maximoCentavos;
+
+    return {
+      subtotal: Number(subtotal) / 100,
+      impuestos: Number(impuestos) / 100,
+      total: Number(total) / 100,
+
+      importesCompletos: importesCompletos && dentroLimite,
+
+      valido: valido && importesCompletos && dentroLimite,
+    };
   });
 
-  readonly totalGeneral = computed(() => this.subtotalGeneral());
-
   guardarFactura(): void {
-    this.mensajeError = '';
+    this.mensajeError.set('');
 
     if (
-      this.pacienteId === null ||
-      !this.pacienteSeleccionado ||
-      !this.pacienteSeleccionado.estado
+      this.guardando() ||
+      this.cargandoAtenciones() ||
+      this.buscandoPacientes() ||
+      this.errorAtenciones() ||
+      !this.cargaCorrecta()
     ) {
-      this.mostrarError('Seleccione un paciente activo.');
+      return;
+    }
+
+    if (this.pacienteId === null || !this.pacienteSeleccionado) {
+      this.mensajeError.set('Seleccione un paciente activo.');
+
       return;
     }
 
     if (
       this.atencionId !== null &&
-      !this.atencionesDisponibles.some((atencion) => atencion.id === this.atencionId)
+      !this.atencionesDisponibles().some((atencion) => atencion.id === this.atencionId)
     ) {
-      this.mostrarError('La atención seleccionada no está disponible para este paciente.');
+      this.mensajeError.set('La atención seleccionada no está disponible.');
+
       return;
     }
 
-    const conceptosValidos = this.conceptos().every(
-      (concepto) =>
-        concepto.descripcion.trim().length > 0 &&
-        Number.isInteger(concepto.cantidad) &&
-        concepto.cantidad > 0 &&
-        Number.isFinite(concepto.precioUnitario) &&
-        concepto.precioUnitario > 0 &&
-        Number.isSafeInteger(Math.round(concepto.precioUnitario * 100)) &&
-        Math.abs(concepto.precioUnitario * 100 - Math.round(concepto.precioUnitario * 100)) <
-          0.000001 &&
-        Number.isSafeInteger(concepto.cantidad * Math.round(concepto.precioUnitario * 100)),
-    );
+    if (!this.totales().valido) {
+      this.mensajeError.set('Complete los conceptos, cantidades, precios e impuestos válidos.');
 
-    if (!conceptosValidos) {
-      this.mostrarError(
-        'Complete todos los conceptos con cantidades enteras positivas y precios válidos.',
-      );
       return;
     }
 
-    const registrado = this.facturasService.registrarFactura({
+    const datos: DatosFactura = {
       pacienteId: this.pacienteId,
       atencionId: this.atencionId,
 
       detalles: this.conceptos().map((concepto) => ({
         descripcion: concepto.descripcion.trim(),
-        cantidad: concepto.cantidad,
-        precioUnitario: concepto.precioUnitario,
+        cantidad: concepto.cantidad!,
+        precioUnitario: concepto.precioUnitario!,
+        impuestoIds: [concepto.impuestoId!],
       })),
-    });
+    };
 
-    if (!registrado) {
-      this.mostrarError('No se pudo registrar el comprobante. Revise los datos ingresados.');
-      return;
+    if (this.usarOtroComprador) {
+      const nombre = this.comprador.nombre.trim();
+
+      const identificacion = this.comprador.identificacion.trim();
+
+      if (!nombre || !identificacion) {
+        this.mensajeError.set('Complete los datos del comprador.');
+
+        return;
+      }
+
+      datos.comprador = {
+        nombre,
+        identificacion,
+        tipoIdentificacion: this.comprador.tipoIdentificacion,
+
+        direccion: this.comprador.direccion?.trim() || null,
+
+        correo: this.comprador.correo?.trim() || null,
+      };
     }
 
-    this.notificaciones.exito('La factura fue registrada correctamente.');
+    this.guardando.set(true);
 
-    this.router.navigate(['/facturacion']);
-  }
+    this.facturasService
+      .registrarFactura(datos)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (factura) => {
+          this.guardando.set(false);
 
-  private mostrarError(mensaje: string): void {
-    this.mensajeError = mensaje;
-    this.notificaciones.error(mensaje);
+          this.notificaciones.exito('Factura interna registrada correctamente.');
+
+          this.router.navigate(['/facturacion', factura.id]);
+        },
+
+        error: (error) => {
+          this.guardando.set(false);
+          this.mensajeError.set(mensajeErrorApi(error));
+        },
+      });
   }
 }

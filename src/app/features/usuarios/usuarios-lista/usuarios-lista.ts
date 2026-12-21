@@ -1,9 +1,14 @@
-import { Component, inject, signal, computed } from '@angular/core';
+import { Component, inject, signal, computed, DestroyRef } from '@angular/core';
+
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { forkJoin, finalize } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 import { UsuariosService } from '../../../core/services/usuarios';
 import { NotificacionesService } from '../../../core/services/notificaciones';
+
+import { mensajeErrorApi } from '../../../core/config/api';
 
 import { Usuario, RolUsuario } from '../../../shared/models/usuario.model';
 
@@ -17,25 +22,64 @@ import { ConfirmDialog } from '../../../shared/components/confirm-dialog/confirm
   styleUrl: './usuarios-lista.css',
 })
 export class UsuariosLista {
-  private usuariosService = inject(UsuariosService);
-  private notificaciones = inject(NotificacionesService);
+  private readonly usuariosService = inject(UsuariosService);
+  private readonly notificaciones = inject(NotificacionesService);
+  private readonly destroyRef = inject(DestroyRef);
 
-  readonly usuarios = this.usuariosService.usuarios;
+  readonly usuarios = signal<Usuario[]>([]);
+  readonly roles = signal<RolUsuario[]>([]);
 
-  busqueda = signal('');
-  filtroRol = signal('todos');
-  filtroEstado = signal('todos');
+  readonly cargando = signal(false);
+  readonly procesando = signal(false);
+  readonly errorCarga = signal('');
 
-  roles: RolUsuario[] = ['Administrador', 'Médico', 'Recepción', 'Facturación'];
+  readonly busqueda = signal('');
+  readonly filtroRol = signal('todos');
+  readonly filtroEstado = signal('todos');
+
+  readonly usuarioSeleccionado = signal<Usuario | null>(null);
+
+  constructor() {
+    this.cargarUsuarios();
+  }
+
+  cargarUsuarios(): void {
+    if (this.cargando()) {
+      return;
+    }
+
+    this.cargando.set(true);
+    this.errorCarga.set('');
+
+    forkJoin({
+      usuarios: this.usuariosService.listarTodos(),
+      roles: this.usuariosService.listarRoles(),
+    })
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.cargando.set(false)),
+      )
+      .subscribe({
+        next: (resultado) => {
+          this.usuarios.set(resultado.usuarios);
+          this.roles.set(resultado.roles);
+        },
+
+        error: (error) => {
+          this.usuarios.set([]);
+          this.errorCarga.set(mensajeErrorApi(error));
+        },
+      });
+  }
 
   readonly usuariosFiltrados = computed(() => {
     const texto = this.busqueda().toLowerCase().trim();
 
     return this.usuarios().filter((usuario) => {
-      const nombreCompleto = `${usuario.nombres} ${usuario.apellidos}`.toLowerCase();
+      const nombre = `${usuario.nombres} ${usuario.apellidos}`.toLowerCase();
 
       const coincideBusqueda =
-        nombreCompleto.includes(texto) ||
+        nombre.includes(texto) ||
         usuario.nombreUsuario.toLowerCase().includes(texto) ||
         usuario.correo.toLowerCase().includes(texto);
 
@@ -60,48 +104,41 @@ export class UsuariosLista {
     () => this.usuarios().filter((usuario) => !usuario.estado).length,
   );
 
-  usuarioSeleccionado = signal<Usuario | null>(null);
-
   solicitarCambioEstado(usuario: Usuario): void {
-    if (usuario.estado && this.usuariosService.esUltimoAdministradorActivo(usuario.id)) {
-      this.notificaciones.advertencia('No es posible desactivar al último administrador activo.');
-
-      return;
+    if (!this.procesando()) {
+      this.usuarioSeleccionado.set(usuario);
     }
-
-    this.usuarioSeleccionado.set(usuario);
   }
 
   confirmarCambioEstado(): void {
-    const seleccionado = this.usuarioSeleccionado();
+    const usuario = this.usuarioSeleccionado();
 
-    if (!seleccionado) {
+    if (!usuario || this.procesando()) {
       return;
-    }
-
-    const usuario = this.usuariosService.obtenerUsuarioPorId(seleccionado.id);
-
-    if (!usuario) {
-      this.notificaciones.error('El usuario no existe.');
-
-      this.usuarioSeleccionado.set(null);
-      return;
-    }
-
-    const estabaActivo = usuario.estado;
-
-    const resultado = this.usuariosService.cambiarEstadoUsuario(usuario.id);
-
-    if (resultado) {
-      this.notificaciones.exito(
-        `El usuario ${usuario.nombreUsuario} fue ` +
-          `${estabaActivo ? 'desactivado' : 'activado'} correctamente.`,
-      );
-    } else {
-      this.notificaciones.error('No fue posible cambiar el estado del usuario.');
     }
 
     this.usuarioSeleccionado.set(null);
+    this.procesando.set(true);
+
+    this.usuariosService
+      .cambiarEstadoUsuario(usuario.id, !usuario.estado)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.procesando.set(false)),
+      )
+      .subscribe({
+        next: (actualizado) => {
+          this.usuarios.update((usuarios) =>
+            usuarios.map((registro) => (registro.id === actualizado.id ? actualizado : registro)),
+          );
+
+          this.notificaciones.exito('Estado del usuario actualizado correctamente.');
+        },
+
+        error: (error) => {
+          this.notificaciones.error(mensajeErrorApi(error));
+        },
+      });
   }
 
   cancelarCambioEstado(): void {

@@ -1,0 +1,459 @@
+<section class="factura-detalle">
+  <div class="encabezado">
+    <div>
+      <h1>Facturación electrónica SRI</h1>
+      <p>Emisión y seguimiento tributario</p>
+    </div>
+
+    <a [routerLink]="['/facturacion', facturaId]" class="btn-volver"> Volver a la factura </a>
+  </div>
+
+  @if (cargando()) {
+    <p role="status">Consultando información tributaria...</p>
+  } @else if (factura(); as f) {
+    <div class="tarjeta">
+      <h2>Factura {{ f.numero }}</h2>
+
+      <div class="informacion-general">
+        <div>
+          <span>Comprador</span>
+          <strong>{{ f.compradorNombre }}</strong>
+        </div>
+
+        <div>
+          <span>Importe original</span>
+          <strong>$ {{ f.total | number: '1.2-2' }}</strong>
+        </div>
+
+        <div>
+          <span>Estado financiero</span>
+          <strong>{{ f.estado }}</strong>
+        </div>
+
+        <div>
+          <span>Estado tributario</span>
+          <strong>{{ f.estadoTributario ?? 'Sin emitir' }}</strong>
+        </div>
+      </div>
+
+      <button
+        type="button"
+        class="btn-volver"
+        [disabled]="guardando() || cargandoEstado()"
+        (click)="cargarPagina()"
+      >
+        Actualizar información
+      </button>
+    </div>
+
+    @if (f.comprobanteId === null && f.estado !== 'Anulada') {
+      <form class="tarjeta" (ngSubmit)="solicitarEmision()">
+        <h2>Emitir comprobante electrónico</h2>
+
+        <p class="nota">Ambiente de pruebas del SRI.</p>
+
+        <div class="campos-pago">
+          <div class="campo-pago">
+            <label for="formaPagoSri">Forma de pago tributaria</label>
+
+            <select id="formaPagoSri" name="formaPagoSri" [(ngModel)]="formaPagoSri" required>
+              <option [ngValue]="null">Seleccione</option>
+              <option value="01">Sin utilización del sistema financiero</option>
+              <option value="16">Tarjeta de débito</option>
+              <option value="19">Tarjeta de crédito</option>
+              <option value="20">Otros con utilización del sistema financiero</option>
+            </select>
+          </div>
+
+          <div class="campo-pago">
+            <label for="plazoDias">Plazo de pago en días</label>
+
+            <input
+              id="plazoDias"
+              name="plazoDias"
+              type="number"
+              min="0"
+              max="3650"
+              step="1"
+              [(ngModel)]="plazoDias"
+              [disabled]="f.estado === 'Pagada'"
+              required
+            />
+          </div>
+        </div>
+
+        <h2>Códigos de servicios</h2>
+
+        @for (codigo of codigos; track codigo.detalleId) {
+          <div class="campos-pago">
+            <div class="campo-pago">
+              <label [for]="'codigo-' + codigo.detalleId">
+                {{ codigo.descripcion }} - Código principal *
+              </label>
+
+              <input
+                [id]="'codigo-' + codigo.detalleId"
+                [name]="'codigo-' + codigo.detalleId"
+                type="text"
+                maxlength="25"
+                [(ngModel)]="codigo.codigoPrincipal"
+                required
+              />
+            </div>
+
+            <div class="campo-pago">
+              <label [for]="'auxiliar-' + codigo.detalleId"> Código auxiliar </label>
+
+              <input
+                [id]="'auxiliar-' + codigo.detalleId"
+                [name]="'auxiliar-' + codigo.detalleId"
+                type="text"
+                maxlength="25"
+                [(ngModel)]="codigo.codigoAuxiliar"
+              />
+            </div>
+          </div>
+        }
+
+        <button type="submit" class="btn-registrar-pago" [disabled]="guardando()">
+          Emitir comprobante en pruebas
+        </button>
+      </form>
+    }
+
+    @if (f.comprobanteId !== null) {
+      <div class="tarjeta">
+        <h2>Comprobante electrónico de la factura</h2>
+
+        <p>
+          <strong>Estado:</strong>
+          {{ f.estadoTributario }}
+        </p>
+
+        <p>
+          <strong>Clave de acceso:</strong>
+          {{ f.claveAcceso }}
+        </p>
+
+        <button
+          type="button"
+          class="btn-volver"
+          [disabled]="cargandoEstado() || guardando()"
+          (click)="consultarEstado(f.comprobanteId)"
+        >
+          Consultar procesamiento
+        </button>
+      </div>
+    }
+
+    <div class="tarjeta">
+      <h2>Notas de crédito registradas</h2>
+
+      <div class="tabla-contenedor">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Número interno</th>
+              <th scope="col">Fecha</th>
+              <th scope="col">Motivo</th>
+              <th scope="col">Total</th>
+              <th scope="col">Estado tributario</th>
+              <th scope="col">Acciones</th>
+            </tr>
+          </thead>
+
+          <tbody>
+            @for (nota of notas(); track nota.id) {
+              <tr>
+                <td>{{ nota.id }}</td>
+
+                <td>
+                  {{ nota.fechaEmision | date: 'dd/MM/yyyy' : '-0500' }}
+                </td>
+
+                <td>{{ nota.motivo }}</td>
+                <td>$ {{ nota.total | number: '1.2-2' }}</td>
+                <td>{{ nota.estadoTributario ?? 'Pendiente' }}</td>
+
+                <td>
+                  @if (nota.comprobanteId !== null) {
+                    <button
+                      type="button"
+                      class="btn-volver"
+                      [disabled]="cargandoEstado() || guardando()"
+                      (click)="consultarEstado(nota.comprobanteId)"
+                    >
+                      Consultar
+                    </button>
+                  }
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="6">No existen notas de crédito.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      @for (nota of notas(); track nota.id) {
+        <details>
+          <summary>Conceptos de la nota N.º {{ nota.id }}</summary>
+
+          @for (detalle of nota.detalles ?? []; track detalle.id) {
+            <p>
+              {{ detalle.descripcion }} - Cantidad: {{ detalle.cantidad }} - $
+              {{ detalle.subtotal | number: '1.2-2' }}
+            </p>
+          }
+        </details>
+      }
+    </div>
+
+    @if (f.estadoTributario === 'AUTORIZADO' && f.estado !== 'Anulada') {
+      <form class="tarjeta" (ngSubmit)="solicitarNotaCredito()">
+        <h2>Nueva nota de crédito</h2>
+
+        @if (clavePendiente()) {
+          <p class="nota">
+            Hay una solicitud pendiente de confirmación. Verifique las notas registradas y, si debe
+            reintentar, conserve exactamente los datos de la solicitud original.
+          </p>
+        }
+
+        <div class="campo-anulacion">
+          <label for="motivoNota">Motivo de la nota de crédito *</label>
+
+          <textarea
+            id="motivoNota"
+            name="motivoNota"
+            maxlength="300"
+            rows="3"
+            [(ngModel)]="motivoNota"
+            [disabled]="!!notaPendiente()"
+          ></textarea>
+        </div>
+
+        <div class="tabla-contenedor">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Servicio</th>
+                <th scope="col">Cantidad original</th>
+                <th scope="col">Disponible para acreditar</th>
+                <th scope="col">Cantidad a acreditar</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              @for (detalle of f.detalles ?? []; track detalle.id) {
+                <tr>
+                  <td>{{ detalle.descripcion }}</td>
+                  <td>{{ detalle.cantidad }}</td>
+                  <td>{{ cantidadDisponible(detalle.id) }}</td>
+
+                  <td>
+                    <input
+                      type="number"
+                      [name]="'cantidad-nota-' + detalle.id"
+                      [(ngModel)]="cantidades[detalle.id]"
+                      min="0"
+                      [max]="cantidadDisponible(detalle.id)"
+                      step="1"
+                      [disabled]="cantidadDisponible(detalle.id) === 0 || !!notaPendiente()"
+                    />
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <p class="nota">
+          Los importes e impuestos de la nota serán calculados por el servidor a partir de la
+          factura original.
+        </p>
+
+        <button type="submit" class="btn-registrar-pago" [disabled]="guardando()">
+          {{ notaPendiente() ? 'Reintentar misma solicitud' : 'Emitir nota de crédito en pruebas' }}
+        </button>
+      </form>
+    }
+
+    @if (cargandoEstado()) {
+      <p role="status">Consultando estado del comprobante...</p>
+    } @else if (control(); as c) {
+      <div class="tarjeta">
+        <h2>
+          Seguimiento:
+          {{
+            c.comprobante.notaCreditoId !== null
+              ? 'Nota de crédito N.º ' + c.comprobante.notaCreditoId
+              : 'Factura electrónica'
+          }}
+        </h2>
+
+        <div class="informacion-general">
+          <div>
+            <span>Estado tributario</span>
+            <strong>{{ c.comprobante.estadoTributario }}</strong>
+          </div>
+
+          <div>
+            <span>Ambiente</span>
+            <strong>
+              {{ c.comprobante.ambiente === 1 ? 'Pruebas' : 'Producción' }}
+            </strong>
+          </div>
+
+          <div>
+            <span>Autorización</span>
+            <strong>
+              {{ c.comprobante.numeroAutorizacion ?? 'No disponible' }}
+            </strong>
+          </div>
+
+          <div>
+            <span>Estado del correo</span>
+            <strong>{{ c.correo?.estado ?? 'Sin envío registrado' }}</strong>
+          </div>
+        </div>
+
+        @if (c.correo?.ultimoError) {
+          <p role="status">Último error de correo: {{ c.correo?.ultimoError }}</p>
+        }
+
+        <button
+          type="button"
+          class="btn-volver"
+          [disabled]="guardando()"
+          (click)="consultarEstado(c.comprobante.id)"
+        >
+          Actualizar estado
+        </button>
+
+        @if (c.comprobante.estadoTributario === 'AUTORIZADO') {
+          <button
+            type="button"
+            class="btn-registrar-pago"
+            [disabled]="!c.comprobante.xmlDisponible || descargando()"
+            (click)="descargarDocumento('xml')"
+          >
+            Descargar XML
+          </button>
+
+          <button
+            type="button"
+            class="btn-registrar-pago"
+            [disabled]="!c.comprobante.rideDisponible || descargando()"
+            (click)="descargarDocumento('ride')"
+          >
+            Descargar RIDE
+          </button>
+        }
+      </div>
+
+      <div class="tarjeta">
+        <h2>Tareas de procesamiento</h2>
+
+        @if (esAdministrador()) {
+          <div class="campo-anulacion">
+            <label for="motivoReintento">Motivo del reintento</label>
+
+            <textarea
+              id="motivoReintento"
+              maxlength="300"
+              rows="2"
+              [(ngModel)]="motivoReintento"
+            ></textarea>
+          </div>
+        }
+
+        <div class="tabla-contenedor">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Tarea</th>
+                <th scope="col">Estado</th>
+                <th scope="col">Intentos</th>
+                <th scope="col">Último error</th>
+                <th scope="col">Acciones</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              @for (tarea of c.tareas; track tarea.id) {
+                <tr>
+                  <td>{{ tarea.tipo }}</td>
+                  <td>{{ tarea.estado }}</td>
+                  <td>{{ tarea.intentos }} / {{ tarea.maxIntentos }}</td>
+                  <td>{{ tarea.ultimoError ?? '—' }}</td>
+
+                  <td>
+                    @if (puedeReintentar(tarea)) {
+                      <button
+                        type="button"
+                        class="btn-volver"
+                        [disabled]="guardando()"
+                        (click)="solicitarReintento(tarea)"
+                      >
+                        Reintentar
+                      </button>
+                    }
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="5">No existen tareas registradas.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="tarjeta">
+        <h2>Eventos tributarios</h2>
+
+        @for (evento of c.eventos; track evento.id) {
+          <p>
+            {{ evento.fechaEvento | date: 'dd/MM/yyyy HH:mm' : '-0500' }}
+            — {{ evento.tipoEvento }}
+            {{ evento.codigoRespuesta ?? '' }}
+          </p>
+        } @empty {
+          <p>No existen eventos registrados.</p>
+        }
+      </div>
+    }
+
+    @if (errorEstado()) {
+      <p class="mensaje-error" role="alert">
+        {{ errorEstado() }}
+      </p>
+    }
+  }
+
+  @if (mensajeError()) {
+    <p class="mensaje-error" role="alert">
+      {{ mensajeError() }}
+    </p>
+  }
+</section>
+
+@if (operacion(); as op) {
+  <app-confirm-dialog
+    titulo="Confirmar operación tributaria"
+    [mensaje]="
+      op.tipo === 'emision'
+        ? '¿Desea emitir la factura electrónica en ambiente de pruebas?'
+        : op.tipo === 'nota'
+          ? '¿Desea generar la nota de crédito con los datos indicados?'
+          : '¿Confirma el reintento de la tarea fallida?'
+    "
+    textoConfirmar="Confirmar"
+    (confirmado)="confirmarOperacion()"
+    (cancelado)="cancelarOperacion()"
+  />
+}

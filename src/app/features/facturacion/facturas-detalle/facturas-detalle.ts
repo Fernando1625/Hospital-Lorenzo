@@ -1,191 +1,241 @@
-import { Component, computed, inject } from '@angular/core';
-import { DecimalPipe } from '@angular/common';
+import { Component, computed, inject, signal } from '@angular/core';
+import { DatePipe, DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { Observable } from 'rxjs';
+
 import { ConfirmDialog } from '../../../shared/components/confirm-dialog/confirm-dialog';
 
-import { FacturasService } from '../../../core/services/facturas';
-import { HistorialService } from '../../../core/services/historial';
-import { SesionService } from '../../../core/services/sesion';
-import { tienePermiso } from '../../../core/config/permisos';
-import { NotificacionesService } from '../../../core/services/notificaciones';
+import {
+  DatosPago,
+  FacturaApi,
+  FacturasApiService,
+  FormaPagoApi,
+} from '../../../core/services/facturas-api';
 
-import { DetalleFactura, FormaPago, PagoFactura } from '../../../shared/models/factura.model';
+import { SesionService } from '../../../core/services/sesion';
+import { NotificacionesService } from '../../../core/services/notificaciones';
+import { mensajeErrorApi } from '../../../core/config/api';
+
+type OperacionFactura = { tipo: 'pago'; datos: DatosPago } | { tipo: 'anulacion'; motivo: string };
 
 @Component({
   selector: 'app-factura-detalle',
   standalone: true,
-  imports: [DecimalPipe, FormsModule, RouterLink, ConfirmDialog],
+  imports: [DecimalPipe, DatePipe, FormsModule, RouterLink, ConfirmDialog],
   templateUrl: './facturas-detalle.html',
   styleUrl: './facturas-detalle.css',
 })
 export class FacturaDetalle {
   private route = inject(ActivatedRoute);
-  private facturasService = inject(FacturasService);
-  private historialService = inject(HistorialService);
+  private facturasService = inject(FacturasApiService);
   private sesionService = inject(SesionService);
   private notificaciones = inject(NotificacionesService);
 
-  readonly puedeConsultarHistorial = computed(() =>
-    tienePermiso(this.sesionService.usuarioActual()?.rol, 'historial'),
-  );
+  facturaId = Number(this.route.snapshot.paramMap.get('id'));
 
-  private readonly facturaId = Number(this.route.snapshot.paramMap.get('id'));
+  factura = signal<FacturaApi | null>(null);
 
-  readonly factura = computed(() => {
-    if (!Number.isInteger(this.facturaId) || this.facturaId <= 0) {
-      return undefined;
-    }
+  cargando = signal(true);
+  guardando = signal(false);
 
-    const facturas = this.facturasService.facturas();
+  mensajeError = signal('');
+  errorOperacion = signal('');
 
-    return facturas.find((factura) => factura.id === this.facturaId);
-  });
+  formaPago: FormaPagoApi = 'efectivo';
+  tipoTarjeta: '16' | '19' | null = null;
 
-  formaPago: FormaPago = 'Efectivo';
   referencia = '';
-
-  mensajeOperacion = '';
-  errorOperacion = '';
-
   motivoAnulacion = '';
-  mostrarConfirmacionAnulacion = false;
 
-  get detalles(): DetalleFactura[] {
-    return this.factura()?.detalles ?? [];
-  }
+  operacion = signal<OperacionFactura | null>(null);
 
-  get tieneDetalles(): boolean {
-    return this.detalles.length > 0;
-  }
+  esAdministrador = computed(() => this.sesionService.usuarioActual()?.rol === 'Administrador');
 
-  get pagos(): PagoFactura[] {
-    return this.factura()?.pagos ?? [];
-  }
-
-  get atencionRelacionada() {
-    const atencionId = this.factura()?.atencionId;
-
-    if (atencionId == null) {
-      return undefined;
-    }
-
-    return this.historialService.obtenerAtencionPorId(atencionId);
-  }
-
-  get puedeRegistrarPago(): boolean {
+  puedeRegistrarPago = computed(() => {
     const factura = this.factura();
 
     return (
-      !!factura &&
+      factura !== null &&
       factura.estado === 'Pendiente' &&
       (factura.pagos ?? []).length === 0 &&
-      Number.isFinite(factura.total) &&
-      factura.total > 0
+      Number(factura.total) > 0
     );
-  }
+  });
 
-  registrarPago(): void {
-    this.mensajeOperacion = '';
-    this.errorOperacion = '';
-
+  puedeAnularFactura = computed(() => {
     const factura = this.factura();
 
-    if (!factura || !this.puedeRegistrarPago) {
-      this.notificaciones.advertencia('La factura no está disponible para registrar pagos.');
+    return (
+      this.esAdministrador() &&
+      factura !== null &&
+      factura.estado === 'Pendiente' &&
+      factura.comprobanteId === null &&
+      (factura.pagos ?? []).length === 0
+    );
+  });
+
+  constructor() {
+    this.cargarFactura();
+  }
+
+  cargarFactura(): void {
+    this.cargando.set(true);
+    this.mensajeError.set('');
+
+    if (!Number.isSafeInteger(this.facturaId) || this.facturaId <= 0) {
+      this.mensajeError.set('Identificador de factura inválido.');
+      this.cargando.set(false);
       return;
     }
 
-    if (this.formaPago !== 'Efectivo' && !this.referencia.trim()) {
-      this.notificaciones.advertencia('Ingrese la referencia de la operación.');
-      return;
-    }
+    this.facturasService.obtenerFacturaPorId(this.facturaId).subscribe({
+      next: (factura) => {
+        this.factura.set(factura);
+        this.cargando.set(false);
+      },
 
-    const resultado = this.facturasService.registrarPago({
-      facturaId: factura.id,
-      formaPago: this.formaPago,
-      referencia: this.referencia,
+      error: (error) => {
+        this.factura.set(null);
+        this.mensajeError.set(mensajeErrorApi(error));
+        this.cargando.set(false);
+      },
     });
+  }
 
-    if (!resultado) {
-      this.notificaciones.error('No fue posible registrar el pago. Revise los datos.');
+  cambiarFormaPago(): void {
+    this.referencia = '';
+    this.tipoTarjeta = null;
+    this.errorOperacion.set('');
+  }
+
+  nombreFormaPago(forma: FormaPagoApi): string {
+    const nombres: Record<FormaPagoApi, string> = {
+      efectivo: 'Efectivo',
+      transferencia: 'Transferencia',
+      tarjeta: 'Tarjeta',
+    };
+
+    return nombres[forma];
+  }
+
+  solicitarPago(): void {
+    this.errorOperacion.set('');
+
+    const factura = this.factura();
+
+    if (!factura || !this.puedeRegistrarPago() || this.guardando()) {
       return;
     }
 
-    this.formaPago = 'Efectivo';
-    this.referencia = '';
+    const referencia = this.referencia.trim();
 
-    this.notificaciones.exito('Pago de demostración registrado correctamente.');
-  }
+    if (this.formaPago !== 'efectivo' && (!referencia || referencia.length > 80)) {
+      this.errorOperacion.set('Ingrese una referencia de pago válida.');
 
-  formatearFecha(fecha: string): string {
-    const partes = fecha.split('-');
-
-    if (partes.length !== 3) {
-      return fecha;
+      return;
     }
 
-    const [anio, mes, dia] = partes;
+    if (this.formaPago === 'tarjeta' && /\d(?:[ -]?\d){12}/.test(referencia)) {
+      this.errorOperacion.set('Ingrese la referencia de autorización, no el número de tarjeta.');
 
-    return `${dia}/${mes}/${anio}`;
-  }
+      return;
+    }
 
-  formatearFechaHora(fecha: string): string {
-    const [fechaParte, horaParte] = fecha.split(' ');
+    const datos: DatosPago = {
+      formaPago: this.formaPago,
 
-    return `${this.formatearFecha(fechaParte)} ${horaParte ?? ''}`;
-  }
+      referencia: this.formaPago === 'efectivo' ? null : referencia,
+    };
 
-  get puedeAnularFactura(): boolean {
-    const factura = this.factura();
+    if (factura.comprobanteId !== null) {
+      if (this.formaPago === 'efectivo') {
+        datos.formaPagoSri = '01';
+      }
 
-    return !!factura && factura.estado === 'Pendiente' && (factura.pagos ?? []).length === 0;
+      if (this.formaPago === 'transferencia') {
+        datos.formaPagoSri = '20';
+      }
+
+      if (this.formaPago === 'tarjeta') {
+        if (this.tipoTarjeta === null) {
+          this.errorOperacion.set('Seleccione el tipo de tarjeta declarado en el comprobante.');
+
+          return;
+        }
+
+        datos.formaPagoSri = this.tipoTarjeta;
+      }
+    }
+
+    this.operacion.set({
+      tipo: 'pago',
+      datos,
+    });
   }
 
   solicitarAnulacion(): void {
-    this.mensajeOperacion = '';
-    this.errorOperacion = '';
+    this.errorOperacion.set('');
 
-    if (!this.puedeAnularFactura) {
-      this.notificaciones.advertencia('Esta factura no puede anularse.');
+    if (!this.puedeAnularFactura() || this.guardando()) {
       return;
     }
 
     const motivo = this.motivoAnulacion.trim();
 
     if (motivo.length < 10 || motivo.length > 300) {
-      this.notificaciones.advertencia('El motivo debe contener entre 10 y 300 caracteres.');
+      this.errorOperacion.set('El motivo debe contener entre 10 y 300 caracteres.');
+
       return;
     }
 
-    this.mostrarConfirmacionAnulacion = true;
+    this.operacion.set({
+      tipo: 'anulacion',
+      motivo,
+    });
   }
 
-  confirmarAnulacion(): void {
-    this.mostrarConfirmacionAnulacion = false;
-    this.mensajeOperacion = '';
-    this.errorOperacion = '';
-
-    const factura = this.factura();
-
-    if (!factura || !this.puedeAnularFactura) {
-      this.notificaciones.error('El comprobante ya no está disponible para anulación.');
-      return;
-    }
-
-    const resultado = this.facturasService.anularFactura(factura.id, this.motivoAnulacion);
-
-    if (!resultado) {
-      this.notificaciones.error('No fue posible anular la factura.');
-      return;
-    }
-
-    this.motivoAnulacion = '';
-
-    this.notificaciones.exito('El comprobante fue anulado correctamente.');
+  cancelarOperacion(): void {
+    this.operacion.set(null);
   }
 
-  cancelarAnulacion(): void {
-    this.mostrarConfirmacionAnulacion = false;
+  confirmarOperacion(): void {
+    const operacion = this.operacion();
+
+    if (!operacion || this.guardando()) {
+      return;
+    }
+
+    this.operacion.set(null);
+    this.guardando.set(true);
+    this.errorOperacion.set('');
+
+    const peticion: Observable<unknown> =
+      operacion.tipo === 'pago'
+        ? this.facturasService.registrarPago(this.facturaId, operacion.datos)
+        : this.facturasService.anularFactura(this.facturaId, operacion.motivo);
+
+    peticion.subscribe({
+      next: () => {
+        this.guardando.set(false);
+
+        this.notificaciones.exito(
+          operacion.tipo === 'pago'
+            ? 'Pago registrado correctamente.'
+            : 'Factura interna anulada correctamente.',
+        );
+
+        this.referencia = '';
+        this.motivoAnulacion = '';
+        this.tipoTarjeta = null;
+
+        this.cargarFactura();
+      },
+
+      error: (error) => {
+        this.guardando.set(false);
+        this.errorOperacion.set(mensajeErrorApi(error));
+      },
+    });
   }
 }

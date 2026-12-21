@@ -1,12 +1,17 @@
+﻿import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideRouter } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
-import { Medicos } from './medicos';
+import { MedicosApiService } from './medicos-api';
 
-describe('Medicos', () => {
-  let service: Medicos;
+describe('MedicosApiService', () => {
+  let service: MedicosApiService;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({});
-    service = TestBed.inject(Medicos);
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+    });
+    service = TestBed.inject(MedicosApiService);
   });
 
   it('should be created', () => {

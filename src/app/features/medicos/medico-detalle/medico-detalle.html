@@ -1,5 +1,7 @@
 <section class="detalle-medico">
-  @if (medico; as m) {
+  @if (cargando()) {
+    <p role="status">Cargando médico...</p>
+  } @else if (medico(); as m) {
     <div class="encabezado">
       <div>
         <h1>Detalle del médico</h1>
@@ -14,19 +16,23 @@
 
       <div class="datos">
         <p><strong>Cédula:</strong> {{ m.cedula }}</p>
+
         <p><strong>Nombres:</strong> {{ m.nombres }}</p>
+
         <p><strong>Apellidos:</strong> {{ m.apellidos }}</p>
-        <p>
-          <strong>Teléfono:</strong>
-          {{ m.telefono || 'No registrado' }}
-        </p>
-        <p>
-          <strong>Correo:</strong>
-          {{ m.correo || 'No registrado' }}
-        </p>
+
+        <p><strong>Teléfono:</strong> {{ m.telefono }}</p>
+
+        <p><strong>Correo:</strong> {{ m.correo }}</p>
+
         <p>
           <strong>Estado:</strong>
           {{ m.estado ? 'Activo' : 'Inactivo' }}
+        </p>
+
+        <p>
+          <strong>Cuenta de usuario:</strong>
+          {{ m.usuarioId !== null ? 'Vinculada' : 'Sin vincular' }}
         </p>
       </div>
 
@@ -35,13 +41,15 @@
       <ul class="especialidades">
         @for (especialidad of m.especialidades; track especialidad) {
           <li>{{ especialidad }}</li>
+        } @empty {
+          <li>No posee especialidades activas.</li>
         }
       </ul>
     </div>
   } @else {
     <div class="tarjeta" role="alert">
-      <h2>Médico no encontrado</h2>
-      <p>No existe un médico con ese identificador.</p>
+      <h2>No se pudo consultar el médico</h2>
+      <p>{{ mensajeError() }}</p>
     </div>
   }
 

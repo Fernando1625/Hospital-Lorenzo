@@ -1,6 +1,7 @@
 <section class="detalle-atencion">
-  @if (atencion; as a) {
-    <!-- Encabezado -->
+  @if (cargando()) {
+    <p role="status">Cargando atención médica...</p>
+  } @else if (atencion(); as a) {
     <div class="encabezado">
       <div>
         <h1>Detalle de atención médica</h1>
@@ -10,7 +11,6 @@
       <a [routerLink]="['/historial', pacienteId]" class="btn-volver"> Volver al historial </a>
     </div>
 
-    <!-- Información general -->
     <div class="tarjeta">
       <h2>Información general</h2>
 
@@ -22,98 +22,82 @@
 
         <div>
           <span>Fecha de atención</span>
-          <strong>{{ a.fechaAtencion }}</strong>
+
+          <strong>
+            {{ a.fechaAtencion | date: 'dd/MM/yyyy HH:mm' : '-0500' }}
+          </strong>
         </div>
 
         <div>
           <span>Paciente</span>
+
           <strong>
-            @if (paciente; as p) {
+            @if (paciente(); as p) {
               {{ p.nombres }} {{ p.apellidos }}
+            } @else if (cita(); as c) {
+              {{ c.pacienteNombre }}
             } @else {
-              Paciente no encontrado
+              Paciente N.º {{ a.pacienteId }}
             }
           </strong>
         </div>
 
         <div>
           <span>Médico responsable</span>
+
           <strong>
-            @if (medico; as m) {
-              {{ m.nombres }} {{ m.apellidos }}
-            } @else {
-              Médico no encontrado
-            }
+            {{ cita()?.medicoNombre ?? 'Médico N.º ' + a.medicoId }}
           </strong>
         </div>
 
         <div>
           <span>Cita relacionada</span>
+
           <strong>
-            @if (a.citaId !== null) {
-              Cita N.º {{ a.citaId }}
-              @if (!cita) {
-                (No encontrada)
-              }
-            } @else {
-              Sin cita asociada
-            }
+            {{ a.citaId !== null ? 'Cita N.º ' + a.citaId : 'Sin cita asociada' }}
           </strong>
         </div>
+
         <div>
           <span>Estado de la cita</span>
-          <strong>
-            {{ citaActual?.estado ?? 'Sin cita relacionada' }}
-          </strong>
+          <strong>{{ cita()?.estado ?? 'No disponible' }}</strong>
         </div>
       </div>
     </div>
 
-    <!-- Signos vitales -->
     <div class="tarjeta">
       <h2>Signos vitales</h2>
 
       <div class="signos-vitales">
         <div class="signo">
           <span>Temperatura</span>
-          <strong>
-            {{ mostrarMedicion(a.temperatura, '°C') }}
-          </strong>
+          <strong>{{ mostrarMedicion(a.temperatura, '°C') }}</strong>
         </div>
 
         <div class="signo">
           <span>Presión arterial</span>
-          <strong>
-            {{ mostrarMedicion(a.presionArterial, 'mmHg') }}
-          </strong>
+          <strong>{{ mostrarMedicion(a.presionArterial, 'mmHg') }}</strong>
         </div>
 
         <div class="signo">
           <span>Frecuencia cardíaca</span>
-          <strong>
-            {{ mostrarMedicion(a.frecuenciaCardiaca, 'lpm') }}
-          </strong>
+          <strong>{{ mostrarMedicion(a.frecuenciaCardiaca, 'lpm') }}</strong>
         </div>
 
         <div class="signo">
           <span>Peso</span>
-          <strong>
-            {{ mostrarMedicion(a.peso, 'kg') }}
-          </strong>
+          <strong>{{ mostrarMedicion(a.peso, 'kg') }}</strong>
         </div>
 
         <div class="signo">
           <span>Estatura</span>
-          <strong>
-            {{ mostrarMedicion(a.estatura, 'm') }}
-          </strong>
+          <strong>{{ mostrarMedicion(a.estatura, 'm') }}</strong>
         </div>
       </div>
     </div>
 
-    <!-- Información clínica -->
     <div class="tarjeta">
-      <h2>Información clínica</h2>
+      <h2>Información clínica vigente</h2>
 
       <div class="seccion-clinica">
         <h3>Síntomas</h3>
@@ -132,41 +116,125 @@
 
       <div class="seccion-clinica">
         <h3>Observaciones</h3>
+
         <p>
           {{ a.observaciones || 'Sin observaciones registradas' }}
         </p>
       </div>
     </div>
 
-    <!-- Mensajes de la operación -->
-    @if (mensajeOperacion) {
-      <p class="mensaje-exito" role="status">
-        {{ mensajeOperacion }}
-      </p>
-    }
+    <div class="tarjeta">
+      <h2>Rectificaciones clínicas</h2>
 
-    @if (errorOperacion) {
-      <p class="mensaje-error" role="alert">
-        {{ errorOperacion }}
-      </p>
-    }
+      @for (rectificacion of rectificaciones(); track rectificacion.id) {
+        <div class="seccion-clinica">
+          <h3>Rectificación N.º {{ rectificacion.id }}</h3>
 
-    <!-- Finalización de la atención médica -->
-    @if (puedeFinalizar) {
-      <div class="acciones-finalizacion">
-        <p>
-          Esta atención ya tiene información clínica registrada. Puede finalizar la consulta médica.
-        </p>
+          <p>
+            <strong>Fecha:</strong>
+            {{ rectificacion.fechaRectificacion | date: 'dd/MM/yyyy HH:mm' : '-0500' }}
+          </p>
 
-        <button type="button" class="btn-finalizar" (click)="finalizarAtencion()">
-          Finalizar atención
+          <p>
+            <strong>Usuario responsable:</strong>
+            N.º {{ rectificacion.usuarioId }}
+          </p>
+
+          <p>
+            <strong>Motivo:</strong>
+            {{ rectificacion.motivo }}
+          </p>
+
+          @for (cambio of obtenerCambios(rectificacion.datosRectificados); track cambio.etiqueta) {
+            <p>
+              <strong>{{ cambio.etiqueta }}:</strong>
+              {{ cambio.valor }}
+            </p>
+          }
+        </div>
+      } @empty {
+        <p>No existen rectificaciones registradas.</p>
+      }
+
+      @if (rectificaciones().length > 0) {
+        <details>
+          <summary>Consultar registro original</summary>
+
+          @if (detalle(); as d) {
+            @for (campo of camposClinicos; track campo.clave) {
+              <p>
+                <strong>{{ campo.etiqueta }}:</strong>
+                {{ mostrarMedicion(d.original[campo.clave]) }}
+              </p>
+            }
+          }
+        </details>
+      }
+
+      @if (puedeRectificar() && !mostrarFormulario()) {
+        <button type="button" class="btn-finalizar" (click)="iniciarRectificacion()">
+          Registrar rectificación
         </button>
-      </div>
+      }
+    </div>
+
+    @if (mostrarFormulario() && puedeRectificar()) {
+      <form class="tarjeta" [formGroup]="formulario" (ngSubmit)="guardarRectificacion()">
+        <h2>Nueva rectificación</h2>
+
+        <p>El registro original se conservará. Seleccione el campo que necesita corregir.</p>
+
+        <div class="seccion-clinica">
+          <label for="campo">Campo clínico</label>
+
+          <select id="campo" formControlName="campo" (change)="cargarValorActual()">
+            @for (campo of camposClinicos; track campo.clave) {
+              <option [ngValue]="campo.clave">
+                {{ campo.etiqueta }}
+              </option>
+            }
+          </select>
+        </div>
+
+        <div class="seccion-clinica">
+          <label for="valor">Nuevo valor</label>
+
+          <textarea id="valor" rows="4" maxlength="2000" formControlName="valor"></textarea>
+
+          <p>Deje vacío únicamente si desea retirar un dato opcional.</p>
+        </div>
+
+        <div class="seccion-clinica">
+          <label for="motivo">Motivo de rectificación *</label>
+
+          <textarea id="motivo" rows="4" maxlength="2000" formControlName="motivo"></textarea>
+        </div>
+
+        @if (errorRectificacion()) {
+          <p class="mensaje-error" role="alert">
+            {{ errorRectificacion() }}
+          </p>
+        }
+
+        <button
+          type="button"
+          class="btn-volver"
+          [disabled]="rectificando()"
+          (click)="cancelarRectificacion()"
+        >
+          Cancelar
+        </button>
+
+        <button type="submit" class="btn-finalizar" [disabled]="rectificando()">
+          {{ rectificando() ? 'Guardando...' : 'Guardar rectificación' }}
+        </button>
+      </form>
     }
   } @else {
     <div class="tarjeta" role="alert">
-      <h2>Atención no encontrada</h2>
-      <p>La atención solicitada no existe o no corresponde al historial de este paciente.</p>
+      <h2>No se pudo consultar la atención</h2>
+
+      <p>{{ mensajeError() }}</p>
 
       <a [routerLink]="['/historial', pacienteId]" class="btn-volver"> Volver al historial </a>
     </div>

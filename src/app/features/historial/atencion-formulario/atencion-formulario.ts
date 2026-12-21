@@ -1,237 +1,233 @@
-import { Component, inject } from '@angular/core';
-import {
-  FormBuilder,
-  ReactiveFormsModule,
-  Validators
-} from '@angular/forms';
+import { Component, DestroyRef, inject, signal } from '@angular/core';
+
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { EMPTY, expand, forkJoin, reduce } from 'rxjs';
 
-import { PacientesService } from '../../../core/services/pacientes';
-import { MedicosService } from '../../../core/services/medicos';
-import { CitasService } from '../../../core/services/citas';
-import { HistorialService } from '../../../core/services/historial';
+import { PacientesApiService } from '../../../core/services/pacientes-api';
+
+import { CitaApi, CitasApiService } from '../../../core/services/citas-api';
+
+import { DatosAtencion, HistorialApiService } from '../../../core/services/historial-api';
+
 import { NotificacionesService } from '../../../core/services/notificaciones';
+import { SesionService } from '../../../core/services/sesion';
+import { ConfirmDialog } from '../../../shared/components/confirm-dialog/confirm-dialog';
+import { Paciente } from '../../../shared/models/paciente.model';
+import { mensajeErrorApi } from '../../../core/config/api';
 
 @Component({
   selector: 'app-atencion-formulario',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [ReactiveFormsModule, RouterLink, ConfirmDialog],
   templateUrl: './atencion-formulario.html',
-  styleUrl: './atencion-formulario.css'
+  styleUrl: './atencion-formulario.css',
 })
 export class AtencionFormulario {
-
   private fb = inject(FormBuilder);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
+  private destroyRef = inject(DestroyRef);
 
-  private pacientesService = inject(PacientesService);
-  private medicosService = inject(MedicosService);
-  private citasService = inject(CitasService);
-  private historialService = inject(HistorialService);
+  private pacientesService = inject(PacientesApiService);
+  private citasService = inject(CitasApiService);
+  private historialService = inject(HistorialApiService);
   private notificaciones = inject(NotificacionesService);
+  private sesionService = inject(SesionService);
 
-  mensajeError = '';
+  pacienteId = Number(this.route.snapshot.paramMap.get('id'));
 
-  pacienteId = Number(
-    this.route.snapshot.paramMap.get('id')
-  );
+  paciente = signal<Paciente | null>(null);
+  citasDisponibles = signal<CitaApi[]>([]);
 
-  paciente = this.pacientesService.obtenerPacientePorId(
-    this.pacienteId
-  );
+  cargando = signal(true);
+  guardando = signal(false);
+  mensajeError = signal('');
 
-  citas = this.citasService.citas;
-  atenciones = this.historialService.atenciones;
-
-  get citasDisponibles() {
-    const citasRegistradas = this.atenciones()
-      .map(atencion => atencion.citaId)
-      .filter(id => id !== null);
-
-    return this.citas().filter(cita =>
-      cita.pacienteId === this.pacienteId &&
-      cita.estado === 'En atención' &&
-      !citasRegistradas.includes(cita.id)
-    );
-  }
+  atencionPendiente = signal<DatosAtencion | null>(null);
 
   formulario = this.fb.group({
-    citaId: this.fb.nonNullable.control(
-      0,
-      [Validators.required, Validators.min(1)]
-    ),
+    citaId: this.fb.nonNullable.control(0, [Validators.required, Validators.min(1)]),
 
-    sintomas: this.fb.nonNullable.control(
-      '',
-      [Validators.required, Validators.maxLength(2000)]
-    ),
+    sintomas: this.fb.nonNullable.control('', [Validators.required, Validators.maxLength(2000)]),
 
-    diagnostico: this.fb.nonNullable.control(
-      '',
-      [Validators.required, Validators.maxLength(2000)]
-    ),
+    diagnostico: this.fb.nonNullable.control('', [Validators.required, Validators.maxLength(2000)]),
 
-    tratamiento: this.fb.nonNullable.control(
-      '',
-      [Validators.required, Validators.maxLength(2000)]
-    ),
+    tratamiento: this.fb.nonNullable.control('', [Validators.required, Validators.maxLength(2000)]),
 
-    observaciones: this.fb.nonNullable.control(
-      '',
-      Validators.maxLength(2000)
-    ),
+    observaciones: this.fb.nonNullable.control('', Validators.maxLength(2000)),
 
-    temperatura: this.fb.control<number | null>(
-      null,
-      [Validators.min(25), Validators.max(45)]
-    ),
+    temperatura: this.fb.control<number | null>(null, [Validators.min(25), Validators.max(45)]),
 
-    presionArterial: this.fb.nonNullable.control(
-      '',
-      Validators.pattern(/^\d{2,3}\/\d{2,3}$/)
-    ),
+    presionArterial: this.fb.nonNullable.control('', Validators.pattern(/^\d{2,3}\/\d{2,3}$/)),
 
-    frecuenciaCardiaca: this.fb.control<number | null>(
-      null,
-      [Validators.min(20), Validators.max(250)]
-    ),
+    frecuenciaCardiaca: this.fb.control<number | null>(null, [
+      Validators.min(20),
+      Validators.max(250),
+      Validators.pattern(/^\d+$/),
+    ]),
 
-    peso: this.fb.control<number | null>(
-      null,
-      [Validators.min(0.1), Validators.max(500)]
-    ),
+    peso: this.fb.control<number | null>(null, [Validators.min(0.01), Validators.max(500)]),
 
-    estatura: this.fb.control<number | null>(
-      null,
-      [Validators.min(0.01), Validators.max(3)]
-    )
+    estatura: this.fb.control<number | null>(null, [Validators.min(0.001), Validators.max(3)]),
   });
 
-  get citaSeleccionada() {
-    const id = this.formulario.controls.citaId.value;
+  constructor() {
+    if (this.sesionService.usuarioActual()?.rol !== 'Médico') {
+      this.mensajeError.set('Solo un médico puede registrar atenciones clínicas.');
 
-    return this.citasDisponibles.find(
-      cita => cita.id === id
-    );
-  }
-
-  get medicoSeleccionado() {
-    const medicoId = this.citaSeleccionada?.medicoId;
-
-    return medicoId !== undefined
-      ? this.medicosService.obtenerMedicoPorId(medicoId)
-      : undefined;
-  }
-
-  get fechaActual(): string {
-    const hoy = new Date();
-
-    return (
-      `${hoy.getFullYear()}-` +
-      `${String(hoy.getMonth() + 1).padStart(2, '0')}-` +
-      `${String(hoy.getDate()).padStart(2, '0')}`
-    );
-  }
-
-  guardarAtencion(): void {
-    this.mensajeError = '';
-
-    if (!this.paciente || !this.paciente.estado) {
-      this.mostrarError(
-        'El paciente no existe o está inactivo.'
-      );
+      this.cargando.set(false);
       return;
     }
 
-    if (this.formulario.invalid) {
+    if (!Number.isSafeInteger(this.pacienteId) || this.pacienteId <= 0) {
+      this.mensajeError.set('Identificador de paciente inválido.');
+      this.cargando.set(false);
+      return;
+    }
+
+    this.cargarInformacion();
+  }
+
+  cargarInformacion(): void {
+    this.cargando.set(true);
+    this.mensajeError.set('');
+
+    const consultarCitas = (pagina: number) =>
+      this.citasService.listarCitas({
+        pacienteId: this.pacienteId,
+        estado: 'En atención',
+        pagina,
+        limite: 100,
+      });
+
+    const citas = consultarCitas(1).pipe(
+      expand((resultado) =>
+        resultado.paginacion.pagina < resultado.paginacion.totalPaginas
+          ? consultarCitas(resultado.paginacion.pagina + 1)
+          : EMPTY,
+      ),
+
+      reduce((registros, resultado) => [...registros, ...resultado.citas], [] as CitaApi[]),
+    );
+
+    forkJoin({
+      paciente: this.pacientesService.obtenerPacientePorId(this.pacienteId),
+
+      citas,
+    })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: ({ paciente, citas }) => {
+          this.paciente.set(paciente);
+          this.citasDisponibles.set(citas);
+
+          if (citas.length === 1) {
+            this.formulario.controls.citaId.setValue(citas[0].id);
+          }
+
+          this.cargando.set(false);
+        },
+
+        error: (error) => {
+          this.paciente.set(null);
+          this.citasDisponibles.set([]);
+          this.mensajeError.set(mensajeErrorApi(error));
+          this.cargando.set(false);
+        },
+      });
+  }
+
+  get citaSeleccionada(): CitaApi | undefined {
+    const id = this.formulario.controls.citaId.value;
+
+    return this.citasDisponibles().find((cita) => cita.id === id);
+  }
+
+  guardarAtencion(): void {
+    this.mensajeError.set('');
+
+    if (
+      !this.paciente()?.estado ||
+      this.guardando() ||
+      this.cargando() ||
+      this.sesionService.usuarioActual()?.rol !== 'Médico'
+    ) {
+      return;
+    }
+
+    const actuales = this.formulario.getRawValue();
+
+    this.formulario.patchValue({
+      sintomas: actuales.sintomas.trim(),
+      diagnostico: actuales.diagnostico.trim(),
+      tratamiento: actuales.tratamiento.trim(),
+      observaciones: actuales.observaciones.trim(),
+      presionArterial: actuales.presionArterial.trim(),
+    });
+
+    if (this.formulario.invalid || !this.citaSeleccionada) {
       this.formulario.markAllAsTouched();
 
-      this.mostrarError(
-        'Complete los campos obligatorios y verifique los signos vitales.'
-      );
+      this.mensajeError.set('Complete los campos obligatorios y verifique las mediciones.');
+
       return;
     }
 
     const datos = this.formulario.getRawValue();
-    const cita = this.citaSeleccionada;
 
-    if (!cita || !this.medicoSeleccionado) {
-      this.mostrarError(
-        'Debe seleccionar una cita médica válida.'
-      );
+    const mediciones = [datos.temperatura, datos.frecuenciaCardiaca, datos.peso, datos.estatura];
+
+    if (mediciones.some((valor) => valor !== null && !Number.isFinite(valor))) {
+      this.mensajeError.set('Las mediciones ingresadas no son válidas.');
       return;
     }
 
-    if (
-      !datos.sintomas.trim() ||
-      !datos.diagnostico.trim() ||
-      !datos.tratamiento.trim()
-    ) {
-      this.mostrarError(
-        'Los síntomas, diagnóstico y tratamiento son obligatorios.'
-      );
-      return;
-    }
-
-    const camposNumericos = [
-      datos.temperatura,
-      datos.frecuenciaCardiaca,
-      datos.peso,
-      datos.estatura
-    ];
-
-    const valoresInvalidos = camposNumericos.some(
-      valor =>
-        valor !== null &&
-        (!Number.isFinite(valor) || valor <= 0)
-    );
-
-    if (valoresInvalidos) {
-      this.mostrarError(
-        'Las mediciones deben ser números positivos.'
-      );
-      return;
-    }
-
-    const registrado = this.historialService.registrarAtencion({
-      pacienteId: this.pacienteId,
-      medicoId: cita.medicoId,
-      citaId: cita.id,
-      fechaAtencion: this.fechaActual,
-
-      sintomas: datos.sintomas.trim(),
-      diagnostico: datos.diagnostico.trim(),
-      tratamiento: datos.tratamiento.trim(),
-      observaciones: datos.observaciones.trim(),
-
-      temperatura: datos.temperatura,
-      presionArterial: datos.presionArterial.trim() || null,
-      frecuenciaCardiaca: datos.frecuenciaCardiaca,
-      peso: datos.peso,
-      estatura: datos.estatura
+    this.atencionPendiente.set({
+      ...datos,
+      observaciones: datos.observaciones || null,
+      presionArterial: datos.presionArterial || null,
     });
-
-    if (!registrado) {
-      this.mostrarError(
-        'No se pudo registrar la atención. Revise los datos ingresados.'
-      );
-      return;
-    }
-
-    this.notificaciones.exito(
-      'La atención médica fue registrada correctamente.'
-    );
-
-    this.router.navigate([
-      '/historial',
-      this.pacienteId
-    ]);
   }
 
-  private mostrarError(mensaje: string): void {
-    this.mensajeError = mensaje;
-    this.notificaciones.error(mensaje);
+  cancelarRegistro(): void {
+    this.atencionPendiente.set(null);
+  }
+
+  confirmarRegistro(): void {
+    const datos = this.atencionPendiente();
+
+    if (!datos || this.guardando()) {
+      return;
+    }
+
+    this.atencionPendiente.set(null);
+    this.guardando.set(true);
+
+    this.historialService
+      .registrarAtencion(datos)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (resultado) => {
+          this.guardando.set(false);
+
+          this.notificaciones.exito('Atención registrada y cita finalizada correctamente.');
+
+          this.router.navigate([
+            '/historial',
+            this.pacienteId,
+            'atenciones',
+            resultado.atencion.id,
+          ]);
+        },
+
+        error: (error) => {
+          this.guardando.set(false);
+          this.mensajeError.set(mensajeErrorApi(error));
+        },
+      });
   }
 }

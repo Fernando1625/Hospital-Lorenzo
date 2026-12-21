@@ -1,77 +1,123 @@
-import { Component, inject, signal } from '@angular/core';
+import {
+    Component,
+    inject,
+    signal,
+    DestroyRef
+} from '@angular/core';
 
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import {
+    FormBuilder,
+    ReactiveFormsModule,
+    Validators
+} from '@angular/forms';
 
 import { Router } from '@angular/router';
+import { finalize } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
-import { UsuariosService } from '../../../core/services/usuarios';
 import { SesionService } from '../../../core/services/sesion';
+import { mensajeErrorApi } from '../../../core/config/api';
 
 @Component({
-  selector: 'app-login',
-  standalone: true,
-  imports: [ReactiveFormsModule],
-  templateUrl: './login.html',
-  styleUrl: './login.css',
+    selector: 'app-login',
+    standalone: true,
+    imports: [ReactiveFormsModule],
+    templateUrl: './login.html',
+    styleUrl: './login.css'
 })
 export class Login {
-  private fb = inject(FormBuilder);
-  private router = inject(Router);
-  private usuariosService = inject(UsuariosService);
-  private sesionService = inject(SesionService);
+    private readonly fb = inject(FormBuilder);
+    private readonly router = inject(Router);
+    private readonly sesionService = inject(SesionService);
+    private readonly destroyRef = inject(DestroyRef);
 
-  // Control visual de contraseña
-  mostrarContrasena = signal(false);
+    readonly mostrarContrasena = signal(false);
+    readonly cargando = signal(false);
 
-  // Mensaje para errores del formulario
-  mensajeError = '';
+    readonly mensajeError = signal(
+        this.sesionService.avisoCierre()
+    );
 
-  // Únicamente para pruebas académicas del frontend
-  private readonly claveDemo = 'demo1234';
+    readonly formulario = this.fb.nonNullable.group({
+        nombreUsuario: [
+            '',
+            [
+                Validators.required,
+                Validators.maxLength(254)
+            ]
+        ],
 
-  // Formulario reactivo
-  formulario = this.fb.nonNullable.group({
-    nombreUsuario: ['', [Validators.required, Validators.minLength(4)]],
+        contrasena: ['', Validators.required]
+    });
 
-    contrasena: ['', [Validators.required]],
-  });
-
-  // Mostrar u ocultar contraseña
-  alternarContrasena(): void {
-    this.mostrarContrasena.update((valor) => !valor);
-  }
-
-  // Simular el ingreso al sistema
-  iniciarSesion(): void {
-    this.mensajeError = '';
-
-    if (this.formulario.invalid) {
-      this.formulario.markAllAsTouched();
-
-      this.mensajeError = 'Ingrese su nombre de usuario y contraseña.';
-
-      return;
+    constructor() {
+        if (this.sesionService.sesionIniciada()) {
+            void this.router.navigate(['/dashboard']);
+        }
     }
 
-    const datos = this.formulario.getRawValue();
-
-    const nombre = datos.nombreUsuario.trim().toLowerCase();
-
-    // Buscar entre los usuarios ficticios
-    const usuario = this.usuariosService
-      .usuarios()
-      .find((u) => u.nombreUsuario.toLowerCase() === nombre);
-
-    if (!usuario || !usuario.estado || datos.contrasena !== this.claveDemo) {
-      this.mensajeError = 'Credenciales de demostración incorrectas o usuario inactivo.';
-
-      return;
+    alternarContrasena(): void {
+        this.mostrarContrasena.update(valor => !valor);
     }
 
-    // Guardar el usuario de demostración seleccionado
-    this.sesionService.iniciarSesion(usuario);
+    iniciarSesion(): void {
+        if (this.cargando()) {
+            return;
+        }
 
-    // Navegar al panel principal
-    this.router.navigate(['/dashboard']);
-  }
+        this.mensajeError.set('');
+
+        if (this.formulario.invalid) {
+            this.formulario.markAllAsTouched();
+
+            this.mensajeError.set(
+                'Ingrese su nombre de usuario y contraseña.'
+            );
+
+            return;
+        }
+
+        const datos = this.formulario.getRawValue();
+
+        const identificador = datos.nombreUsuario.trim();
+
+        if (!identificador) {
+            this.mensajeError.set(
+                'Ingrese un nombre de usuario o correo válido.'
+            );
+
+            return;
+        }
+
+        this.cargando.set(true);
+
+        this.sesionService
+            .iniciarSesion(
+                identificador,
+                datos.contrasena
+            )
+            .pipe(
+                takeUntilDestroyed(this.destroyRef),
+
+                finalize(() => {
+                    this.cargando.set(false);
+                })
+            )
+            .subscribe({
+                next: () => {
+                    void this.router.navigate(
+                        ['/dashboard'],
+                        { replaceUrl: true }
+                    );
+                },
+
+                error: error => {
+                    this.mensajeError.set(
+                        mensajeErrorApi(error)
+                    );
+
+                    this.formulario.controls.contrasena.reset();
+                }
+            });
+    }
 }

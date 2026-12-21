@@ -1,182 +1,99 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+
+import { Observable, EMPTY, expand, map, reduce } from 'rxjs';
+
+import { API_URL, RespuestaApi } from '../config/api';
 
 import { Usuario, RolUsuario } from '../../shared/models/usuario.model';
+
+export interface DatosUsuario {
+  nombres: string;
+  apellidos: string;
+  nombreUsuario: string;
+  correo: string;
+  rol: RolUsuario;
+}
+
+export interface DatosCrearUsuario extends DatosUsuario {
+  contrasena: string;
+}
+
+interface ListadoUsuarios {
+  usuarios: Usuario[];
+
+  paginacion: {
+    pagina: number;
+    limite: number;
+    total: number;
+    totalPaginas: number;
+  };
+}
+
+interface Rol {
+  id: number;
+  nombre: RolUsuario;
+}
 
 @Injectable({
   providedIn: 'root',
 })
 export class UsuariosService {
-  // Datos ficticios del sistema
-  private usuariosSignal = signal<Usuario[]>([
-    {
-      id: 1,
-      nombres: 'Carlos',
-      apellidos: 'Ramírez López',
-      nombreUsuario: 'admin',
-      correo: 'admin@hospital.example',
-      rol: 'Administrador',
-      estado: true,
-    },
-    {
-      id: 2,
-      nombres: 'María',
-      apellidos: 'Fernández Torres',
-      nombreUsuario: 'medico01',
-      correo: 'medico@hospital.example',
-      rol: 'Médico',
-      estado: true,
-    },
-    {
-      id: 3,
-      nombres: 'Ana',
-      apellidos: 'Gómez Pérez',
-      nombreUsuario: 'recepcion01',
-      correo: 'recepcion@hospital.example',
-      rol: 'Recepción',
-      estado: true,
-    },
-    {
-      id: 4,
-      nombres: 'Luis',
-      apellidos: 'Mendoza Ruiz',
-      nombreUsuario: 'facturacion01',
-      correo: 'facturacion@hospital.example',
-      rol: 'Facturación',
-      estado: false,
-    },
-  ]);
+  private readonly http = inject(HttpClient);
 
-  // Lista de usuarios de solo lectura
-  usuarios = this.usuariosSignal.asReadonly();
-
-  // Buscar usuario por ID
-  obtenerUsuarioPorId(id: number): Usuario | undefined {
-    return this.usuariosSignal().find((usuario) => usuario.id === id);
+  listarUsuarios(pagina = 1, limite = 100): Observable<ListadoUsuarios> {
+    return this.http
+      .get<RespuestaApi<ListadoUsuarios>>(`${API_URL}/usuarios`, {
+        params: { pagina, limite },
+      })
+      .pipe(map((respuesta) => respuesta.datos));
   }
 
-  // Validar nombre de usuario duplicado
-  existeNombreUsuario(nombreUsuario: string, idExcluir?: number): boolean {
-    const nombre = nombreUsuario.trim().toLowerCase();
+  listarTodos(): Observable<Usuario[]> {
+    return this.listarUsuarios().pipe(
+      expand((resultado) => {
+        const { pagina, totalPaginas } = resultado.paginacion;
 
-    return this.usuariosSignal().some(
-      (usuario) => usuario.nombreUsuario.toLowerCase() === nombre && usuario.id !== idExcluir,
+        return pagina < totalPaginas ? this.listarUsuarios(pagina + 1) : EMPTY;
+      }),
+
+      reduce((usuarios, resultado) => [...usuarios, ...resultado.usuarios], [] as Usuario[]),
     );
   }
 
-  // Validar correo duplicado
-  existeCorreo(correo: string, idExcluir?: number): boolean {
-    const correoNormalizado = correo.trim().toLowerCase();
-
-    return this.usuariosSignal().some(
-      (usuario) => usuario.correo.toLowerCase() === correoNormalizado && usuario.id !== idExcluir,
-    );
+  listarRoles(): Observable<RolUsuario[]> {
+    return this.http
+      .get<RespuestaApi<Rol[]>>(`${API_URL}/usuarios/roles`)
+      .pipe(map((respuesta) => respuesta.datos.map((rol) => rol.nombre)));
   }
 
-  // Contar usuarios por rol
-  contarPorRol(rol: RolUsuario): number {
-    return this.usuariosSignal().filter((usuario) => usuario.rol === rol).length;
+  obtenerUsuarioPorId(id: number): Observable<Usuario> {
+    return this.http
+      .get<RespuestaApi<Usuario>>(`${API_URL}/usuarios/${id}`)
+      .pipe(map((respuesta) => respuesta.datos));
   }
 
-  // REGISTRAR UN NUEVO USUARIO
-  registrarUsuario(datos: Omit<Usuario, 'id'>): boolean {
-    if (this.existeNombreUsuario(datos.nombreUsuario) || this.existeCorreo(datos.correo)) {
-      return false;
-    }
-
-    const usuariosActuales = this.usuariosSignal();
-
-    const nuevoId = Math.max(0, ...usuariosActuales.map((usuario) => usuario.id)) + 1;
-
-    this.usuariosSignal.update((usuarios) => [
-      ...usuarios,
-      {
-        ...datos,
-        nombres: datos.nombres.trim(),
-        apellidos: datos.apellidos.trim(),
-        nombreUsuario: datos.nombreUsuario.trim(),
-        correo: datos.correo.trim().toLowerCase(),
-        id: nuevoId,
-      },
-    ]);
-
-    return true;
+  registrarUsuario(datos: DatosCrearUsuario): Observable<Usuario> {
+    return this.http
+      .post<RespuestaApi<Usuario>>(`${API_URL}/usuarios`, datos)
+      .pipe(map((respuesta) => respuesta.datos));
   }
 
-  // ACTUALIZAR UN USUARIO EXISTENTE
-  actualizarUsuario(id: number, datos: Omit<Usuario, 'id'>): boolean {
-    const usuarioActual = this.obtenerUsuarioPorId(id);
-
-    if (!usuarioActual) {
-      return false;
-    }
-
-    
-    // Impedir dejar el sistema sin administradores activos
-    if (
-      this.esUltimoAdministradorActivo(id) &&
-      (
-        datos.rol !== 'Administrador' ||
-        datos.estado === false
-      )
-    ) {
-      return false;
-    }
-    
-    // Evitar duplicados, excluyendo al usuario editado
-    if (this.existeNombreUsuario(datos.nombreUsuario, id) || this.existeCorreo(datos.correo, id)) {
-      return false;
-    }
-
-    this.usuariosSignal.update((usuarios) =>
-      usuarios.map((usuario) =>
-        usuario.id === id
-          ? {
-              ...datos,
-              nombres: datos.nombres.trim(),
-              apellidos: datos.apellidos.trim(),
-              nombreUsuario: datos.nombreUsuario.trim(),
-              correo: datos.correo.trim().toLowerCase(),
-              id,
-            }
-          : usuario,
-      ),
-    );
-
-    return true;
+  actualizarUsuario(id: number, datos: DatosUsuario): Observable<Usuario> {
+    return this.http
+      .put<RespuestaApi<Usuario>>(`${API_URL}/usuarios/${id}`, datos)
+      .pipe(map((respuesta) => respuesta.datos));
   }
 
-  // Comprobar si el usuario es el último administrador activo
-  esUltimoAdministradorActivo(id: number): boolean {
-    const usuario = this.obtenerUsuarioPorId(id);
-
-    if (!usuario || usuario.rol !== 'Administrador' || !usuario.estado) {
-      return false;
-    }
-
-    const administradoresActivos = this.usuariosSignal().filter(
-      (u) => u.rol === 'Administrador' && u.estado,
-    );
-
-    return administradoresActivos.length === 1;
+  cambiarEstadoUsuario(id: number, estado: boolean): Observable<Usuario> {
+    return this.http
+      .patch<RespuestaApi<Usuario>>(`${API_URL}/usuarios/${id}/estado`, { estado })
+      .pipe(map((respuesta) => respuesta.datos));
   }
 
-  // Activar o desactivar una cuenta de usuario
-  cambiarEstadoUsuario(id: number): boolean {
-    const usuario = this.obtenerUsuarioPorId(id);
-
-    if (!usuario) {
-      return false;
-    }
-
-    // Impedir desactivar al último administrador activo
-    if (this.esUltimoAdministradorActivo(id)) {
-      return false;
-    }
-
-    this.usuariosSignal.update((usuarios) =>
-      usuarios.map((u) => (u.id === id ? { ...u, estado: !u.estado } : u)),
-    );
-
-    return true;
+  restablecerContrasena(id: number, nuevaContrasena: string): Observable<void> {
+    return this.http
+      .patch(`${API_URL}/usuarios/${id}/contrasena`, { nuevaContrasena })
+      .pipe(map(() => undefined));
   }
 }

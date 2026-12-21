@@ -1,59 +1,58 @@
 <section class="citas">
-  <!-- Encabezado -->
   <div class="encabezado">
     <div>
       <h1>Gestión de citas médicas</h1>
       <p>Administración de consultas programadas</p>
     </div>
 
-    <a routerLink="/citas/nueva" class="btn-nuevo"> + Nueva cita </a>
+    @if (puedeGestionar()) {
+      <a routerLink="/citas/nueva" class="btn-nuevo"> + Nueva cita </a>
+    }
   </div>
 
-  <!-- Indicadores -->
   <div class="estadisticas">
     <div class="tarjeta">
       <span>Total de citas</span>
-      <h2>{{ totalCitas }}</h2>
+      <h2>{{ totalCitas() ?? '—' }}</h2>
     </div>
 
     <div class="tarjeta">
       <span>Programadas</span>
-      <h2>{{ contarPorEstado('Programada') }}</h2>
+      <h2>{{ programadas() ?? '—' }}</h2>
     </div>
 
     <div class="tarjeta">
       <span>Confirmadas</span>
-      <h2>{{ contarPorEstado('Confirmada') }}</h2>
+      <h2>{{ confirmadas() ?? '—' }}</h2>
     </div>
 
     <div class="tarjeta">
       <span>Canceladas</span>
-      <h2>{{ contarPorEstado('Cancelada') }}</h2>
+      <h2>{{ canceladas() ?? '—' }}</h2>
     </div>
   </div>
 
-  <!-- Listado -->
   <div class="contenedor">
     <h2>Citas registradas</h2>
 
     <div class="filtros">
-      <!-- Buscar -->
       <div class="campo-filtro">
         <label for="buscarCita">Buscar cita</label>
 
         <input
           id="buscarCita"
           type="search"
+          maxlength="100"
           placeholder="Paciente, médico o especialidad"
           [(ngModel)]="busqueda"
+          (ngModelChange)="aplicarFiltros()"
         />
       </div>
 
-      <!-- Estado -->
       <div class="campo-filtro">
         <label for="estadoCita">Estado</label>
 
-        <select id="estadoCita" [(ngModel)]="filtroEstado">
+        <select id="estadoCita" [(ngModel)]="filtroEstado" (ngModelChange)="aplicarFiltros()">
           <option value="todos">Todos</option>
           <option value="Programada">Programada</option>
           <option value="Confirmada">Confirmada</option>
@@ -64,154 +63,122 @@
         </select>
       </div>
 
-      <!-- Fecha -->
       <div class="campo-filtro">
         <label for="fechaCita">Fecha</label>
 
-        <input id="fechaCita" type="date" [(ngModel)]="filtroFecha" />
+        <input
+          id="fechaCita"
+          type="date"
+          [(ngModel)]="filtroFecha"
+          (ngModelChange)="aplicarFiltros()"
+        />
       </div>
     </div>
 
-    <!-- Tabla de citas -->
-    <div class="tabla-contenedor">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">Paciente</th>
-            <th scope="col">Médico</th>
-            <th scope="col">Especialidad</th>
-            <th scope="col">Fecha</th>
-            <th scope="col">Horario</th>
-            <th scope="col">Estado</th>
-            <th scope="col">Acciones</th>
-          </tr>
-        </thead>
+    @if (cargando()) {
+      <p role="status">Cargando citas médicas...</p>
+    } @else if (mensajeError()) {
+      <p role="alert">{{ mensajeError() }}</p>
 
-        <tbody>
-          @for (cita of citasFiltradas; track cita.id) {
+      <button type="button" class="btn-accion-estado" (click)="cargarCitas()">Reintentar</button>
+    } @else {
+      <div class="tabla-contenedor">
+        <table>
+          <thead>
             <tr>
-              <td>
-                {{ nombrePaciente(cita.pacienteId) }}
-              </td>
-
-              <td>
-                {{ nombreMedico(cita.medicoId) }}
-              </td>
-
-              <td>{{ cita.especialidad }}</td>
-
-              <td>{{ cita.fecha }}</td>
-
-              <td>
-                {{ cita.horaInicio }} -
-                {{ cita.horaFin }}
-              </td>
-
-              <td>
-                @switch (cita.estado) {
-                  @case ('Programada') {
-                    <span class="estado programada"> Programada </span>
-                  }
-
-                  @case ('Confirmada') {
-                    <span class="estado confirmada"> Confirmada </span>
-                  }
-
-                  @case ('En atención') {
-                    <span class="estado en-atencion"> En atención </span>
-                  }
-
-                  @case ('Atendida') {
-                    <span class="estado atendida"> Atendida </span>
-                  }
-
-                  @case ('Cancelada') {
-                    <span class="estado cancelada"> Cancelada </span>
-                  }
-
-                  @case ('No asistió') {
-                    <span class="estado no-asistio"> No asistió </span>
-                  }
-                }
-              </td>
-
-              <td>
-                <div class="acciones">
-                  <a [routerLink]="['/citas', cita.id]" class="btn-ver"> Ver </a>
-
-                  @if (puedeModificar(cita)) {
-                    <a [routerLink]="['/citas', cita.id, 'editar']" class="btn-editar">
-                      Reprogramar
-                    </a>
-
-                    <button
-                      type="button"
-                      class="btn-cancelar-cita"
-                      (click)="solicitarCancelacion(cita)"
-                    >
-                      Cancelar
-                    </button>
-                  }
-                  <!-- Cambios de estado permitidos -->
-                  @for (estado of estadosPermitidos(cita); track estado) {
-                    <button
-                      type="button"
-                      class="btn-accion-estado"
-                      (click)="actualizarEstado(cita, estado)"
-                    >
-                      {{ textoAccion(estado) }}
-                    </button>
-                  }
-                </div>
-              </td>
+              <th scope="col">Paciente</th>
+              <th scope="col">Médico</th>
+              <th scope="col">Especialidad</th>
+              <th scope="col">Fecha</th>
+              <th scope="col">Horario</th>
+              <th scope="col">Estado</th>
+              <th scope="col">Acciones</th>
             </tr>
-          } @empty {
-            <tr>
-              <td colspan="7" class="sin-resultados">
-                <div class="estado-vacio">
-                  <div class="estado-vacio-icono" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
-                      <circle cx="10" cy="10" r="6" />
-                      <path d="m14.5 14.5 5 5" />
-                    </svg>
+          </thead>
+
+          <tbody>
+            @for (cita of citas(); track cita.id) {
+              <tr>
+                <td>{{ cita.pacienteNombre }}</td>
+                <td>{{ cita.medicoNombre }}</td>
+                <td>{{ cita.especialidad }}</td>
+                <td>{{ cita.fecha }}</td>
+
+                <td>{{ cita.horaInicio }} - {{ cita.horaFin }}</td>
+
+                <td>
+                  <span [class]="'estado ' + claseEstado(cita.estado)">
+                    {{ cita.estado }}
+                  </span>
+                </td>
+
+                <td>
+                  <div class="acciones">
+                    <a [routerLink]="['/citas', cita.id]" class="btn-ver"> Ver </a>
+
+                    @if (puedeModificar(cita)) {
+                      <a [routerLink]="['/citas', cita.id, 'editar']" class="btn-editar">
+                        Reprogramar
+                      </a>
+                    }
+
+                    @for (estado of estadosPermitidos(cita); track estado) {
+                      <button
+                        type="button"
+                        [class]="estado === 'Cancelada' ? 'btn-cancelar-cita' : 'btn-accion-estado'"
+                        [disabled]="guardando()"
+                        (click)="solicitarCambio(cita, estado)"
+                      >
+                        {{ textoAccion(estado) }}
+                      </button>
+                    }
                   </div>
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="7" class="sin-resultados">No se encontraron citas médicas.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
 
-                  <h3>No se encontraron citas médicas</h3>
+      <p class="total">Registros encontrados: {{ totalRegistros() }}</p>
 
-                  <p>Revise los filtros seleccionados o programe una nueva cita médica.</p>
-                </div>
-              </td>
-            </tr>
-          }
-        </tbody>
-      </table>
-    </div>
+      @if (totalPaginas() > 0) {
+        <div class="acciones">
+          <button
+            type="button"
+            class="btn-accion-estado"
+            [disabled]="pagina <= 1"
+            (click)="cambiarPagina(pagina - 1)"
+          >
+            Anterior
+          </button>
 
-    <p class="total">Registros encontrados: {{ citasFiltradas.length }}</p>
+          <span>Página {{ pagina }} de {{ totalPaginas() }}</span>
+
+          <button
+            type="button"
+            class="btn-accion-estado"
+            [disabled]="pagina >= totalPaginas()"
+            (click)="cambiarPagina(pagina + 1)"
+          >
+            Siguiente
+          </button>
+        </div>
+      }
+    }
   </div>
 </section>
 
-@if (mensajeOperacion) {
-  <p class="mensaje-operacion" role="status">
-    {{ mensajeOperacion }}
-  </p>
-}
-
-@if (citaSeleccionada; as cita) {
+@if (operacion(); as op) {
   <app-confirm-dialog
-    titulo="Cancelar cita médica"
-    [mensaje]="
-      '¿Deseas cancelar la cita N.º ' +
-      cita.id +
-      ' programada para el ' +
-      cita.fecha +
-      ' a las ' +
-      cita.horaInicio +
-      '?'
-    "
-    textoConfirmar="Cancelar cita"
-    (confirmado)="confirmarCancelacion()"
+    titulo="Confirmar operación"
+    [mensaje]="'¿Deseas cambiar la cita N.º ' + op.cita.id + ' al estado ' + op.estado + '?'"
+    [textoConfirmar]="textoAccion(op.estado)"
+    (confirmado)="confirmarOperacion()"
     (cancelado)="cancelarOperacion()"
-  >
-  </app-confirm-dialog>
+  />
 }
