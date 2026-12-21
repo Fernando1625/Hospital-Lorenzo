@@ -1,1 +1,1 @@
-export const API_URL = 'https://TU-BACKEND.onrender.com/api/v1';
+export const API_URL = 'https://hospital-lorenzo-backend.onrender.com/api/v1';
