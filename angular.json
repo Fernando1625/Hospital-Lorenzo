@@ -28,6 +28,12 @@
           },
           "configurations": {
             "production": {
+              "fileReplacements": [
+                {
+                  "replace": "src/app/core/config/api-base.ts",
+                  "with": "src/app/core/config/api-base.production.ts"
+                }
+              ],
               "budgets": [
                 {
                   "type": "initial",
