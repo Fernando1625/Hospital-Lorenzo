@@ -13,6 +13,8 @@ const esquemaEntorno = z
 
         HOST: z.string().trim().min(1),
 
+        TRUST_PROXY_HOPS: z.enum(['0', '1']).default('0').transform(Number),
+
         PORT: z.coerce.number().int().min(1).max(65535),
 
         DB_HOST: z.string().trim().min(1),

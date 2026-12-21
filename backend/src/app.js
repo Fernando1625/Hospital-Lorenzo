@@ -16,6 +16,8 @@ import { manejarError } from './middlewares/error.middleware.js';
 
 const app = express();
 
+app.set('trust proxy', env.TRUST_PROXY_HOPS);
+
 app.disable('x-powered-by');
 app.disable('etag');
 
