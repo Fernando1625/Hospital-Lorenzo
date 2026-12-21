@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 
-export const API_URL = '/api/v1';
+export { API_URL } from './api-base';
 
 export interface RespuestaApi<T> {
     exito: boolean;
