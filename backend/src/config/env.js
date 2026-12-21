@@ -23,6 +23,11 @@ const esquemaEntorno = z
 
         DB_USER: z.literal('hospital_backend'),
 
+        DB_SSL: z
+            .enum(['true', 'false'])
+            .default('false')
+            .transform(valor => valor === 'true'),
+
         DB_PASSWORD: z
             .string()
             .min(1)
