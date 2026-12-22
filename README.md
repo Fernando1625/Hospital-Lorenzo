@@ -1,169 +1,213 @@
 # Hospital-Lorenzo
 
-Sistema web de gestión hospitalaria desarrollado para administrar
-pacientes, médicos, especialidades, horarios, citas, historial
-clínico, facturación y usuarios.
+Sistema de gestión hospitalaria desarrollado como proyecto
+académico, orientado a la administración de pacientes, médicos,
+citas, historial clínico, facturación y usuarios.
 
-## Tecnologías
+## Estado del proyecto
+
+La aplicación web cuenta con un frontend Angular integrado
+con una API REST y una base de datos PostgreSQL.
+
+El entorno de demostración se encuentra publicado en Internet.
+
+## Aplicación publicada
+
+- Frontend:
+  https://hospital-lorenzo-frontend.onrender.com
+
+- API REST:
+  https://hospital-lorenzo-backend.onrender.com/api/v1
+
+- Verificación del servicio:
+  https://hospital-lorenzo-backend.onrender.com/api/v1/health
+
+- Verificación de disponibilidad:
+  https://hospital-lorenzo-backend.onrender.com/api/v1/health/ready
+
+## Tecnologías utilizadas
 
 - Angular y TypeScript.
-- Node.js 24 y Express.
+- Node.js y Express.
 - PostgreSQL.
-- RxJS y Angular Signals.
-- JWT y bcryptjs.
+- JSON Web Tokens (JWT).
+- Bcrypt.
 - Zod.
 - OpenAPI.
-- Vitest y Node Test Runner.
 - ESLint y Prettier.
-
-## Módulos implementados
-
-- Autenticación y gestión de sesiones.
-- Administración de usuarios y roles.
-- Gestión de pacientes.
-- Gestión de médicos y especialidades.
-- Administración de horarios.
-- Gestión de citas médicas.
-- Historial clínico y atenciones.
-- Facturación interna y registro de pagos.
-- Integración de facturación electrónica con el SRI.
-- Generación de XML y RIDE.
-- Procesamiento de tareas y envío de correo electrónico.
-- Dashboard y auditoría de operaciones.
+- Git y GitHub.
+- Render y Neon.
 
 ## Arquitectura
 
-El frontend Angular consume una API REST desarrollada con
-Node.js y Express.
+El sistema utiliza una arquitectura cliente-servidor.
 
-El backend se organiza mediante rutas, controladores,
-servicios, repositorios, validadores y middlewares.
+    Frontend Angular
+           |
+        API REST
+           |
+    Node.js + Express
+           |
+      PostgreSQL
 
-PostgreSQL mantiene la persistencia y las restricciones de
-integridad de la información.
+El backend está organizado mediante capas que separan
+las rutas, controladores, servicios, repositorios,
+validaciones y acceso a datos.
 
-## Roles
+## Módulos implementados
+
+- Autenticación y autorización.
+- Dashboard.
+- Gestión de usuarios.
+- Gestión de pacientes.
+- Gestión de médicos y especialidades.
+- Horarios y disponibilidad.
+- Citas médicas.
+- Atenciones e historial clínico.
+- Facturación y pagos.
+- Facturación electrónica.
+- Notas de crédito.
+- Auditoría.
+
+La autorización electrónica ante el SRI se encuentra
+pendiente de validación en ambiente de pruebas.
+
+## Roles del sistema
 
 - Administrador.
 - Médico.
 - Recepción.
 - Facturación.
 
-El acceso a los recursos se controla mediante autenticación,
-autorización y restricciones según el rol y la operación.
+Los permisos se verifican en el backend según el rol
+y las reglas de cada operación.
 
-## Instalación
+## Estructura general
 
-Desde la carpeta principal:
+    Hospital-Lorenzo/
+    ├── backend/
+    │   ├── database/
+    │   ├── resources/
+    │   ├── scripts/
+    │   ├── src/
+    │   └── tests/
+    ├── public/
+    ├── src/
+    ├── angular.json
+    ├── package.json
+    └── README.md
 
-```powershell
-npm ci
-cd backend
-npm ci
-```
+## Instalación local
 
-## Configuración de la base de datos
+Requisitos:
 
-Crear una base de datos PostgreSQL denominada:
+- Node.js 24.
+- npm.
+- PostgreSQL.
+- Git.
 
-```text
-hospital_lorenzo
-```
+Clonar el repositorio:
 
-Para una instalación nueva, ejecutar las migraciones de
-`backend/database/migrations` en orden numérico.
+    git clone https://github.com/Fernando1625/Hospital-Lorenzo.git
+    cd Hospital-Lorenzo
 
-Ejecutar posteriormente la semilla `001_roles.sql`.
+Instalar las dependencias del frontend:
 
-Los datos de prueba deben utilizarse exclusivamente en
-entornos de desarrollo.
+    npm ci
 
-No volver a ejecutar las migraciones sobre una base de
-datos ya inicializada sin comprobar su estado.
+Instalar las dependencias del backend:
 
-## Variables de entorno
+    cd backend
+    npm ci
 
-Crear el archivo `backend/.env` a partir de `.env.example`.
+Configurar las variables de entorno tomando como referencia
+el archivo backend/.env.example.
 
-Configurar la conexión a PostgreSQL, las credenciales
-de autenticación y las variables correspondientes al entorno.
+En instalaciones nuevas, crear la base hospital_lorenzo
+y el usuario hospital_backend, aplicar las migraciones
+en orden y registrar los roles iniciales.
 
-El archivo `.env` no debe publicarse en el repositorio.
+No volver a ejecutar migraciones sobre una base existente
+sin comprobar previamente su estado.
 
-## Ejecución
+## Ejecución local
 
-Terminal 1:
+Iniciar el backend desde su carpeta:
 
-```powershell
-cd backend
-npm run db:check
-npm run dev
-```
+    npm run dev
 
-Terminal 2, desde la carpeta principal:
+En otra terminal, desde la raíz del proyecto:
 
-```powershell
-npm start
-```
+    npm start
 
-Frontend:
+Abrir:
 
-```text
-http://localhost:4200
-```
+    http://localhost:4200
 
-API REST:
+## Compilación para producción
 
-```text
-http://localhost:3000/api/v1
-```
+Desde la raíz:
 
-## Pruebas
+    npm run build -- --configuration production
 
-Backend:
+## Pruebas y calidad
 
-```powershell
-npm run lint
-npm run format:check
-npm test
-npm run db:check
-```
+Desde la carpeta backend:
 
-Frontend:
+    npm run lint
+    npm run format:check
+    npm test
+    npm run db:check
 
-```powershell
-npm run build
-npm test -- --watch=false
-```
+Se realizaron pruebas funcionales en el entorno publicado
+sobre autenticación, pacientes, médicos, citas, atenciones,
+facturación interna y auditoría.
 
-## Facturación electrónica
+También se comprobó la disponibilidad de la API mediante
+cinco solicitudes exitosas, con un tiempo promedio
+aproximado de 509 milisegundos.
 
-El sistema incorpora funcionalidades para la generación,
-firma, procesamiento y seguimiento de comprobantes electrónicos.
+Esta medición no constituye una prueba de carga completa.
 
-La integración externa requiere configuración del emisor,
-certificado de firma electrónica y credenciales correspondientes.
+## Despliegue
 
-El ambiente implementado para el SRI es el de pruebas.
+- Frontend: Render Static Site.
+- Backend: Render Web Service.
+- Base de datos: Neon PostgreSQL.
 
-La autorización externa y el envío real de correos deben
-validarse antes de considerar operativa la integración tributaria.
+El entorno utiliza servicios gratuitos y puede presentar
+demoras de reactivación después de periodos de inactividad.
 
 ## Seguridad
 
-- Contraseñas almacenadas mediante hash.
-- Autenticación mediante tokens y sesiones.
-- Autorización según roles.
+- Autenticación mediante JWT.
+- Contraseñas almacenadas mediante hashes.
+- Control de acceso por roles.
 - Validación de entradas.
 - Consultas SQL parametrizadas.
-- Transacciones de base de datos.
-- Auditoría de operaciones.
-- Protección de archivos de configuración y certificados.
+- Transacciones.
+- Conexión cifrada con PostgreSQL.
+- Configuración CORS.
+- Limitación de solicitudes.
+- Registro de auditoría.
 
-No publicar contraseñas, tokens, certificados privados
-ni respaldos con información de pacientes.
+Las credenciales, certificados, claves privadas y
+respaldos no deben publicarse en el repositorio.
+
+## Limitaciones actuales
+
+- Entorno destinado exclusivamente a demostración académica.
+- No utilizar información real de pacientes.
+- Integración con el SRI pendiente de certificación.
+- Envío automático de correos pendiente de configuración.
+- Restauración integral del respaldo pendiente de validación.
+- Integración y pruebas cruzadas de la aplicación móvil pendientes.
+- Pruebas de carga completa pendientes.
 
 ## Control de versiones
 
-- `main`: versiones estables.
-- `develop`: desarrollo e integración de funcionalidades.
+- main: versión destinada al despliegue.
+- develop: desarrollo e integración de cambios.
+
+Las modificaciones se incorporan a main mediante
+Pull Requests.
