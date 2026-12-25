@@ -1,12 +1,24 @@
-﻿<section class="medicos">
+﻿<section class="medicos listado-gestion">
   <div class="encabezado">
     <div>
-      <h1>Gestión de médicos</h1>
+      <h1 class="titulo-modulo">
+        <i class="bi bi-heart-pulse icono-modulo" aria-hidden="true"></i>
+        Gestión de médicos
+      </h1>
       <p>Administración del personal médico</p>
     </div>
 
-    <a routerLink="/medicos/nuevo" class="btn-nuevo"> + Nuevo médico </a>
-    <a routerLink="/medicos/especialidades" class="btn-editar"> Especialidades </a>
+    <div class="acciones-encabezado">
+      <a routerLink="/medicos/especialidades" class="btn-editar">
+        <i class="bi bi-bookmarks icono-boton" aria-hidden="true"></i>
+        Especialidades
+      </a>
+
+      <a routerLink="/medicos/nuevo" class="btn-nuevo">
+        <i class="bi bi-plus-circle icono-boton" aria-hidden="true"></i>
+        Nuevo médico
+      </a>
+    </div>
   </div>
 
   <div class="estadisticas">
@@ -59,7 +71,7 @@
 
       <button type="button" class="btn-estado" (click)="cargarMedicos()">Reintentar</button>
     } @else {
-      <div class="tabla-contenedor">
+      <div class="tabla-contenedor" tabindex="0" role="region" aria-label="Listado de médicos">
         <table>
           <thead>
             <tr>
@@ -92,13 +104,18 @@
 
                 <td>
                   <div class="acciones">
-                    <a [routerLink]="['/medicos', medico.id]" class="btn-ver"> Ver </a>
+                    <a [routerLink]="['/medicos', medico.id]" class="btn-ver">
+                      <i class="bi bi-eye icono-boton" aria-hidden="true"></i>
+                      Ver
+                    </a>
 
                     <a [routerLink]="['/medicos', medico.id, 'editar']" class="btn-editar">
+                      <i class="bi bi-pencil-square icono-boton" aria-hidden="true"></i>
                       Editar
                     </a>
 
                     <a [routerLink]="['/medicos', medico.id, 'horarios']" class="btn-horarios">
+                      <i class="bi bi-clock icono-boton" aria-hidden="true"></i>
                       Horarios
                     </a>
 
@@ -110,6 +127,15 @@
                       [disabled]="guardando()"
                       (click)="solicitarCambioEstado(medico)"
                     >
+                      <i
+                        [class]="
+                          medico.estado
+                            ? 'bi bi-person-dash icono-boton'
+                            : 'bi bi-person-check icono-boton'
+                        "
+                        aria-hidden="true"
+                      >
+                      </i>
                       {{ medico.estado ? 'Desactivar' : 'Activar' }}
                     </button>
                   </div>
@@ -124,31 +150,35 @@
         </table>
       </div>
 
-      <p class="total">Registros encontrados: {{ totalRegistros() }}</p>
+      <div class="pie-listado">
+        <p class="total">Registros encontrados: {{ totalRegistros() }}</p>
 
-      @if (totalPaginas() > 0) {
-        <div class="acciones">
-          <button
-            type="button"
-            class="btn-estado"
-            [disabled]="pagina <= 1"
-            (click)="cambiarPagina(pagina - 1)"
-          >
-            Anterior
-          </button>
+        @if (totalPaginas() > 0) {
+          <div class="paginacion-listado" role="group" aria-label="Paginación de resultados">
+            <button
+              type="button"
+              class="btn-pagina"
+              [disabled]="pagina <= 1"
+              (click)="cambiarPagina(pagina - 1)"
+            >
+              <i class="bi bi-chevron-left" aria-hidden="true"></i>
+              Anterior
+            </button>
 
-          <span>Página {{ pagina }} de {{ totalPaginas() }}</span>
+            <span class="pagina-actual"> Página {{ pagina }} de {{ totalPaginas() }} </span>
 
-          <button
-            type="button"
-            class="btn-estado"
-            [disabled]="pagina >= totalPaginas()"
-            (click)="cambiarPagina(pagina + 1)"
-          >
-            Siguiente
-          </button>
-        </div>
-      }
+            <button
+              type="button"
+              class="btn-pagina"
+              [disabled]="pagina >= totalPaginas()"
+              (click)="cambiarPagina(pagina + 1)"
+            >
+              Siguiente
+              <i class="bi bi-chevron-right" aria-hidden="true"></i>
+            </button>
+          </div>
+        }
+      </div>
     }
   </div>
 </section>

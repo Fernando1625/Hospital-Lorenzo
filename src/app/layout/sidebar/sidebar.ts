@@ -29,49 +29,49 @@ export class Sidebar {
   readonly usuarioActual = this.sesionService.usuarioActual;
 
   private opciones: OpcionMenu[] = [
-    {
-      titulo: 'Panel principal',
-      ruta: '/dashboard',
-      icono: '▦',
-      modulo: 'dashboard'
-    },
-    {
-      titulo: 'Pacientes',
-      ruta: '/pacientes',
-      icono: '♙',
-      modulo: 'pacientes'
-    },
-    {
-      titulo: 'Médicos',
-      ruta: '/medicos',
-      icono: '✚',
-      modulo: 'medicos'
-    },
-    {
-      titulo: 'Citas médicas',
-      ruta: '/citas',
-      icono: '▤',
-      modulo: 'citas'
-    },
-    {
-      titulo: 'Historial clínico',
-      ruta: '/historial',
-      icono: '▧',
-      modulo: 'historial'
-    },
-    {
-      titulo: 'Gestión de usuarios',
-      ruta: '/usuarios',
-      icono: '⚙',
-      modulo: 'usuarios'
-    },
-    {
-      titulo: 'Facturación',
-      ruta: '/facturacion',
-      icono: '▣',
-      modulo: 'facturacion'
-    }
-  ];
+  {
+    titulo: 'Panel principal',
+    ruta: '/dashboard',
+    icono: 'bi-grid-1x2',
+    modulo: 'dashboard'
+  },
+  {
+    titulo: 'Pacientes',
+    ruta: '/pacientes',
+    icono: 'bi-people',
+    modulo: 'pacientes'
+  },
+  {
+    titulo: 'Médicos',
+    ruta: '/medicos',
+    icono: 'bi-heart-pulse',
+    modulo: 'medicos'
+  },
+  {
+    titulo: 'Citas médicas',
+    ruta: '/citas',
+    icono: 'bi-calendar2-check',
+    modulo: 'citas'
+  },
+  {
+    titulo: 'Historial clínico',
+    ruta: '/historial',
+    icono: 'bi-clipboard2-pulse',
+    modulo: 'historial'
+  },
+  {
+    titulo: 'Gestión de usuarios',
+    ruta: '/usuarios',
+    icono: 'bi-person-gear',
+    modulo: 'usuarios'
+  },
+  {
+    titulo: 'Facturación',
+    ruta: '/facturacion',
+    icono: 'bi-receipt',
+    modulo: 'facturacion'
+  }
+];
 
   readonly opcionesVisibles = computed(() => {
 

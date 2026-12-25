@@ -1,11 +1,14 @@
-<section class="historial">
+<section class="historial listado-gestion">
   <div class="encabezado">
-    <h1>Historial clínico</h1>
-    <p>Consulta de expedientes médicos de pacientes</p>
-  </div>
+    <div>
+      <h1 class="titulo-modulo">
+        <i class="bi bi-clipboard2-pulse icono-modulo" aria-hidden="true"></i>
+        Historial clínico
+      </h1>
+      <p>Consulta de expedientes médicos de pacientes</p>
+    </div>
 
-  <div class="estadisticas">
-    <div class="tarjeta">
+    <div class="tarjeta resumen-historial">
       <span>Pacientes encontrados</span>
       <h2>{{ totalPacientes() }}</h2>
     </div>
@@ -36,7 +39,7 @@
 
       <button type="button" class="btn-ver" (click)="cargarPacientes()">Reintentar</button>
     } @else {
-      <div class="tabla-contenedor">
+      <div class="tabla-contenedor" tabindex="0" role="region" aria-label="Listado de expedientes">
         <table>
           <thead>
             <tr>
@@ -65,7 +68,10 @@
                 </td>
 
                 <td>
-                  <a [routerLink]="['/historial', paciente.id]" class="btn-ver"> Ver historial </a>
+                  <a [routerLink]="['/historial', paciente.id]" class="btn-ver">
+                    <i class="bi bi-file-earmark-medical icono-boton" aria-hidden="true"></i>
+                    Ver historial
+                  </a>
                 </td>
               </tr>
             } @empty {
@@ -77,31 +83,35 @@
         </table>
       </div>
 
-      <p class="total">Registros encontrados: {{ totalPacientes() }}</p>
+      <div class="pie-listado">
+        <p class="total">Registros encontrados: {{ totalPacientes() }}</p>
 
-      @if (totalPaginas() > 0) {
-        <div>
-          <button
-            type="button"
-            class="btn-ver"
-            [disabled]="pagina <= 1"
-            (click)="cambiarPagina(pagina - 1)"
-          >
-            Anterior
-          </button>
+        @if (totalPaginas() > 0) {
+          <div class="paginacion-listado" role="group" aria-label="Paginación de resultados">
+            <button
+              type="button"
+              class="btn-pagina"
+              [disabled]="pagina <= 1"
+              (click)="cambiarPagina(pagina - 1)"
+            >
+              <i class="bi bi-chevron-left" aria-hidden="true"></i>
+              Anterior
+            </button>
 
-          <span>Página {{ pagina }} de {{ totalPaginas() }}</span>
+            <span class="pagina-actual"> Página {{ pagina }} de {{ totalPaginas() }} </span>
 
-          <button
-            type="button"
-            class="btn-ver"
-            [disabled]="pagina >= totalPaginas()"
-            (click)="cambiarPagina(pagina + 1)"
-          >
-            Siguiente
-          </button>
-        </div>
-      }
+            <button
+              type="button"
+              class="btn-pagina"
+              [disabled]="pagina >= totalPaginas()"
+              (click)="cambiarPagina(pagina + 1)"
+            >
+              Siguiente
+              <i class="bi bi-chevron-right" aria-hidden="true"></i>
+            </button>
+          </div>
+        }
+      </div>
     }
   </div>
 </section>

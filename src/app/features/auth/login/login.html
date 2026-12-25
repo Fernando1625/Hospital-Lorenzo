@@ -1,10 +1,8 @@
 <section class="login-pagina">
-  <div class="login-contenedor">
+  <div class="login-contenedor" [attr.inert]="cargando() ? '' : null">
     <!-- Panel informativo -->
     <div class="panel-informativo">
-      <div class="logo-hospital">
-        <span class="simbolo-hospital">+</span>
-      </div>
+      <img src="img/logo-hospital-lorenzo.png" class="logo-hospital" alt="Logo Hospital-Lorenzo" />
 
       <h1>Hospital-Lorenzo</h1>
 
@@ -91,4 +89,22 @@
       </div>
     </div>
   </div>
+
+  @if (cargando()) {
+    <div class="pantalla-carga" role="status" aria-live="polite" aria-atomic="true">
+      <div class="tarjeta-carga">
+        <img src="img/logo-hospital-lorenzo.png" class="logo-carga" alt="" />
+
+        <h2>Hospital-Lorenzo</h2>
+
+        <div class="animacion-carga" aria-hidden="true"></div>
+
+        <h3>Iniciando sesión...</h3>
+
+        <p>Estamos verificando tus credenciales.</p>
+
+        <span>Por favor, espera unos segundos.</span>
+      </div>
+    </div>
+  }
 </section>

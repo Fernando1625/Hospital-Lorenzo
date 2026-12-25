@@ -1,71 +1,40 @@
-
 <aside class="sidebar">
-
   <!-- Encabezado del menú -->
   <div class="sidebar-encabezado">
     <span class="etiqueta-menu">NAVEGACIÓN</span>
   </div>
 
   <!-- Opciones de navegación -->
-  <nav
-    class="sidebar-navegacion"
-    aria-label="Menú principal del hospital">
-
+  <nav class="sidebar-navegacion" aria-label="Menú principal del hospital">
     @for (opcion of opcionesVisibles(); track opcion.ruta) {
-
-      <a
-        [routerLink]="opcion.ruta"
-        routerLinkActive="activo"
-        class="opcion-menu">
-
-        <span class="opcion-icono" aria-hidden="true">
-          {{ opcion.icono }}
-        </span>
+      <a [routerLink]="opcion.ruta" routerLinkActive="activo" class="opcion-menu">
+        <span [class]="'opcion-icono bi ' + opcion.icono" aria-hidden="true"> </span>
 
         <span class="opcion-texto">
           {{ opcion.titulo }}
         </span>
-
       </a>
-
     } @empty {
-
       <div class="sin-sesion">
-
         <p>No hay una sesión de demostración activa.</p>
 
-        <p>
-          Inicie sesión para visualizar las opciones
-          correspondientes a su rol.
-        </p>
+        <p>Inicie sesión para visualizar las opciones correspondientes a su rol.</p>
 
-        <a routerLink="/login" class="enlace-login">
-          Ir al inicio de sesión
-        </a>
-
+        <a routerLink="/login" class="enlace-login"> Ir al inicio de sesión </a>
       </div>
-
     }
-
   </nav>
 
   <!-- Información inferior -->
   <div class="sidebar-pie">
-
     @if (usuarioActual(); as usuario) {
-
       <span>Rol actual</span>
 
       <strong>{{ usuario.rol }}</strong>
-
     } @else {
-
       <span>Hospital-Lorenzo</span>
 
       <strong>Sin sesión</strong>
-
     }
-
   </div>
-
 </aside>

@@ -1,7 +1,10 @@
 <section class="dashboard">
   <div class="encabezado">
     <div>
-      <h1>Panel principal</h1>
+      <h1 class="titulo-modulo">
+        <i class="bi bi-grid-1x2 icono-modulo" aria-hidden="true"></i>
+        Panel principal
+      </h1>
 
       @if (usuarioActual(); as usuario) {
         <p>
@@ -168,27 +171,51 @@
 
       <div class="accesos-grid">
         @if (puedeAcceder('pacientes')) {
-          <a routerLink="/pacientes" class="acceso"> Pacientes </a>
+          <a routerLink="/pacientes" class="acceso">
+            <i class="bi bi-people acceso-icono" aria-hidden="true"></i>
+            <span>Pacientes</span>
+            <i class="bi bi-chevron-right acceso-flecha" aria-hidden="true"></i>
+          </a>
         }
 
         @if (puedeAcceder('medicos')) {
-          <a routerLink="/medicos" class="acceso"> Médicos </a>
+          <a routerLink="/medicos" class="acceso">
+            <i class="bi bi-heart-pulse acceso-icono" aria-hidden="true"></i>
+            <span>Médicos</span>
+            <i class="bi bi-chevron-right acceso-flecha" aria-hidden="true"></i>
+          </a>
         }
 
         @if (puedeAcceder('citas')) {
-          <a routerLink="/citas" class="acceso"> Citas médicas </a>
+          <a routerLink="/citas" class="acceso">
+            <i class="bi bi-calendar2-check acceso-icono" aria-hidden="true"></i>
+            <span>Citas médicas</span>
+            <i class="bi bi-chevron-right acceso-flecha" aria-hidden="true"></i>
+          </a>
         }
 
         @if (puedeAcceder('historial')) {
-          <a routerLink="/historial" class="acceso"> Historial clínico </a>
+          <a routerLink="/historial" class="acceso">
+            <i class="bi bi-clipboard2-pulse acceso-icono" aria-hidden="true"></i>
+            <span>Historial clínico</span>
+            <i class="bi bi-chevron-right acceso-flecha" aria-hidden="true"></i>
+          </a>
         }
 
         @if (puedeAcceder('usuarios')) {
-          <a routerLink="/usuarios" class="acceso"> Gestión de usuarios </a>
+          <a routerLink="/usuarios" class="acceso">
+            <i class="bi bi-person-gear acceso-icono" aria-hidden="true"></i>
+            <span>Gestión de usuarios</span>
+            <i class="bi bi-chevron-right acceso-flecha" aria-hidden="true"></i>
+          </a>
         }
 
         @if (puedeAcceder('facturacion')) {
-          <a routerLink="/facturacion" class="acceso"> Facturación </a>
+          <a routerLink="/facturacion" class="acceso">
+            <i class="bi bi-receipt acceso-icono" aria-hidden="true"></i>
+            <span>Facturación</span>
+            <i class="bi bi-chevron-right acceso-flecha" aria-hidden="true"></i>
+          </a>
         }
       </div>
     </div>
