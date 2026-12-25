@@ -19,17 +19,10 @@
 }
 
 .logo-hospital {
-  width: 40px;
-  height: 40px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
   flex-shrink: 0;
-  border-radius: 10px;
-  background: #1763ac;
-  color: #ffffff;
-  font-size: 30px;
-  font-weight: 700;
 }
 
 .marca-textos,

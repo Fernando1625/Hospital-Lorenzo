@@ -1,11 +1,17 @@
-<section class="facturacion">
+<section class="facturacion listado-gestion">
   <div class="encabezado">
     <div>
-      <h1>Gestión de facturación</h1>
+      <h1 class="titulo-modulo">
+        <i class="bi bi-receipt icono-modulo" aria-hidden="true"></i>
+        Gestión de facturación
+      </h1>
       <p>Consulta y seguimiento de facturas hospitalarias</p>
     </div>
 
-    <a routerLink="/facturacion/nueva" class="btn-nueva-factura"> + Nueva factura </a>
+    <a routerLink="/facturacion/nueva" class="btn-nueva-factura">
+      <i class="bi bi-plus-circle icono-boton" aria-hidden="true"></i>
+      Nueva factura
+    </a>
   </div>
 
   <div class="estadisticas">
@@ -16,12 +22,16 @@
 
     <div class="tarjeta">
       <span>Facturas pagadas</span>
-      <h2 class="valor-verde">{{ resumen()?.pagadas ?? '—' }}</h2>
+      <h2 class="valor-verde">
+        {{ resumen()?.pagadas ?? '—' }}
+      </h2>
     </div>
 
     <div class="tarjeta">
       <span>Facturas pendientes</span>
-      <h2 class="valor-amarillo">{{ resumen()?.pendientes ?? '—' }}</h2>
+      <h2 class="valor-amarillo">
+        {{ resumen()?.pendientes ?? '—' }}
+      </h2>
     </div>
   </div>
 
@@ -67,7 +77,7 @@
       </div>
 
       <div class="campo-filtro">
-        <label for="filtroEstadoFactura">Estado financiero</label>
+        <label for="filtroEstadoFactura"> Estado financiero </label>
 
         <select
           id="filtroEstadoFactura"
@@ -77,7 +87,9 @@
           <option value="todos">Todos los estados</option>
 
           @for (estado of estados; track estado) {
-            <option [value]="estado">{{ estado }}</option>
+            <option [value]="estado">
+              {{ estado }}
+            </option>
           }
         </select>
       </div>
@@ -90,7 +102,7 @@
 
       <button type="button" class="btn-ver-factura" (click)="cargarFacturas()">Reintentar</button>
     } @else {
-      <div class="tabla-contenedor">
+      <div class="tabla-contenedor" tabindex="0" role="region" aria-label="Listado de facturas">
         <table>
           <thead>
             <tr>
@@ -144,6 +156,7 @@
 
                 <td>
                   <a [routerLink]="['/facturacion', factura.id]" class="btn-ver-factura">
+                    <i class="bi bi-receipt icono-boton" aria-hidden="true"></i>
                     Ver factura
                   </a>
                 </td>
@@ -157,31 +170,35 @@
         </table>
       </div>
 
-      <p class="total-registros">Registros encontrados: {{ totalRegistros() }}</p>
+      <div class="pie-listado">
+        <p class="total-registros">Registros encontrados: {{ totalRegistros() }}</p>
 
-      @if (totalPaginas() > 0) {
-        <div>
-          <button
-            type="button"
-            class="btn-ver-factura"
-            [disabled]="pagina <= 1"
-            (click)="cambiarPagina(pagina - 1)"
-          >
-            Anterior
-          </button>
+        @if (totalPaginas() > 0) {
+          <div class="paginacion-listado" role="group" aria-label="Paginación de resultados">
+            <button
+              type="button"
+              class="btn-pagina"
+              [disabled]="pagina <= 1"
+              (click)="cambiarPagina(pagina - 1)"
+            >
+              <i class="bi bi-chevron-left" aria-hidden="true"></i>
+              Anterior
+            </button>
 
-          <span>Página {{ pagina }} de {{ totalPaginas() }}</span>
+            <span class="pagina-actual"> Página {{ pagina }} de {{ totalPaginas() }} </span>
 
-          <button
-            type="button"
-            class="btn-ver-factura"
-            [disabled]="pagina >= totalPaginas()"
-            (click)="cambiarPagina(pagina + 1)"
-          >
-            Siguiente
-          </button>
-        </div>
-      }
+            <button
+              type="button"
+              class="btn-pagina"
+              [disabled]="pagina >= totalPaginas()"
+              (click)="cambiarPagina(pagina + 1)"
+            >
+              Siguiente
+              <i class="bi bi-chevron-right" aria-hidden="true"></i>
+            </button>
+          </div>
+        }
+      </div>
     }
   </div>
 </section>

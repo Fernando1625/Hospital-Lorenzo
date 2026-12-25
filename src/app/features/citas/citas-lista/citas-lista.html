@@ -1,12 +1,18 @@
-<section class="citas">
+<section class="citas listado-gestion">
   <div class="encabezado">
     <div>
-      <h1>Gestión de citas médicas</h1>
+      <h1 class="titulo-modulo">
+        <i class="bi bi-calendar2-check icono-modulo" aria-hidden="true"></i>
+        Gestión de citas médicas
+      </h1>
       <p>Administración de consultas programadas</p>
     </div>
 
     @if (puedeGestionar()) {
-      <a routerLink="/citas/nueva" class="btn-nuevo"> + Nueva cita </a>
+      <a routerLink="/citas/nueva" class="btn-nuevo">
+        <i class="bi bi-plus-circle icono-boton" aria-hidden="true"></i>
+        Nueva cita
+      </a>
     }
   </div>
 
@@ -82,7 +88,12 @@
 
       <button type="button" class="btn-accion-estado" (click)="cargarCitas()">Reintentar</button>
     } @else {
-      <div class="tabla-contenedor">
+      <div
+        class="tabla-contenedor"
+        tabindex="0"
+        role="region"
+        aria-label="Listado de citas médicas"
+      >
         <table>
           <thead>
             <tr>
@@ -114,10 +125,14 @@
 
                 <td>
                   <div class="acciones">
-                    <a [routerLink]="['/citas', cita.id]" class="btn-ver"> Ver </a>
+                    <a [routerLink]="['/citas', cita.id]" class="btn-ver">
+                      <i class="bi bi-eye icono-boton" aria-hidden="true"></i>
+                      Ver
+                    </a>
 
                     @if (puedeModificar(cita)) {
                       <a [routerLink]="['/citas', cita.id, 'editar']" class="btn-editar">
+                        <i class="bi bi-calendar-event icono-boton" aria-hidden="true"></i>
                         Reprogramar
                       </a>
                     }
@@ -129,6 +144,15 @@
                         [disabled]="guardando()"
                         (click)="solicitarCambio(cita, estado)"
                       >
+                        <i
+                          [class]="
+                            estado === 'Cancelada'
+                              ? 'bi bi-x-circle icono-boton'
+                              : 'bi bi-arrow-repeat icono-boton'
+                          "
+                          aria-hidden="true"
+                        >
+                        </i>
                         {{ textoAccion(estado) }}
                       </button>
                     }
@@ -144,31 +168,35 @@
         </table>
       </div>
 
-      <p class="total">Registros encontrados: {{ totalRegistros() }}</p>
+      <div class="pie-listado">
+        <p class="total">Registros encontrados: {{ totalRegistros() }}</p>
 
-      @if (totalPaginas() > 0) {
-        <div class="acciones">
-          <button
-            type="button"
-            class="btn-accion-estado"
-            [disabled]="pagina <= 1"
-            (click)="cambiarPagina(pagina - 1)"
-          >
-            Anterior
-          </button>
+        @if (totalPaginas() > 0) {
+          <div class="paginacion-listado" role="group" aria-label="Paginación de resultados">
+            <button
+              type="button"
+              class="btn-pagina"
+              [disabled]="pagina <= 1"
+              (click)="cambiarPagina(pagina - 1)"
+            >
+              <i class="bi bi-chevron-left" aria-hidden="true"></i>
+              Anterior
+            </button>
 
-          <span>Página {{ pagina }} de {{ totalPaginas() }}</span>
+            <span class="pagina-actual"> Página {{ pagina }} de {{ totalPaginas() }} </span>
 
-          <button
-            type="button"
-            class="btn-accion-estado"
-            [disabled]="pagina >= totalPaginas()"
-            (click)="cambiarPagina(pagina + 1)"
-          >
-            Siguiente
-          </button>
-        </div>
-      }
+            <button
+              type="button"
+              class="btn-pagina"
+              [disabled]="pagina >= totalPaginas()"
+              (click)="cambiarPagina(pagina + 1)"
+            >
+              Siguiente
+              <i class="bi bi-chevron-right" aria-hidden="true"></i>
+            </button>
+          </div>
+        }
+      </div>
     }
   </div>
 </section>

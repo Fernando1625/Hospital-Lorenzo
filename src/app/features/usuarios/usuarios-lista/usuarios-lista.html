@@ -1,11 +1,17 @@
-<section class="usuarios">
+<section class="usuarios listado-gestion">
   <div class="encabezado">
     <div>
-      <h1>Gestión de usuarios</h1>
+      <h1 class="titulo-modulo">
+        <i class="bi bi-person-gear icono-modulo" aria-hidden="true"></i>
+        Gestión de usuarios
+      </h1>
       <p>Administración de cuentas y roles del sistema</p>
     </div>
 
-    <a routerLink="/usuarios/nuevo" class="btn-nuevo"> + Nuevo usuario </a>
+    <a routerLink="/usuarios/nuevo" class="btn-nuevo">
+      <i class="bi bi-person-plus icono-boton" aria-hidden="true"></i>
+      Nuevo usuario
+    </a>
   </div>
 
   @if (cargando()) {
@@ -13,7 +19,7 @@
   } @else if (errorCarga()) {
     <p role="alert">{{ errorCarga() }}</p>
 
-    <button type="button" (click)="cargarUsuarios()">Reintentar</button>
+    <button type="button" class="btn-ver" (click)="cargarUsuarios()">Reintentar</button>
   } @else {
     <div class="estadisticas">
       <div class="tarjeta">
@@ -77,7 +83,7 @@
         </div>
       </div>
 
-      <div class="tabla-contenedor">
+      <div class="tabla-contenedor" tabindex="0" role="region" aria-label="Listado de usuarios">
         <table>
           <thead>
             <tr>
@@ -110,15 +116,16 @@
 
                 <td>
                   @if (usuario.estado) {
-                    <span class="estado activo"> Activo </span>
+                    <span class="estado activo">Activo</span>
                   } @else {
-                    <span class="estado inactivo"> Inactivo </span>
+                    <span class="estado inactivo">Inactivo</span>
                   }
                 </td>
 
                 <td>
                   <div class="acciones">
                     <a [routerLink]="['/usuarios', usuario.id, 'editar']" class="btn-editar">
+                      <i class="bi bi-pencil-square icono-boton" aria-hidden="true"></i>
                       Editar
                     </a>
 
@@ -169,10 +176,12 @@
         </table>
       </div>
 
-      <p class="total">
-        Registros encontrados:
-        {{ usuariosFiltrados().length }}
-      </p>
+      <div class="pie-listado">
+        <p class="total">
+          Registros encontrados:
+          {{ usuariosFiltrados().length }}
+        </p>
+      </div>
     </div>
   }
 </section>
