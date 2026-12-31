@@ -68,14 +68,14 @@ export const actualizarResultadoCorreo = async (
     const resultado = await cliente.query(
         `
         UPDATE public.envios_correo
-        SET estado = $2,
+        SET estado = $2::varchar,
             ultimo_error = $3,
             fecha_envio = CASE
-                WHEN $2 = 'ENVIADO' THEN clock_timestamp()
+                WHEN $2::varchar = 'ENVIADO' THEN clock_timestamp()
                 ELSE NULL
             END,
             proximo_intento = CASE
-                WHEN $2 = 'PENDIENTE'
+                WHEN $2::varchar = 'PENDIENTE'
                 THEN clock_timestamp() +
                     ($4::integer * INTERVAL '1 second')
                 ELSE NULL
