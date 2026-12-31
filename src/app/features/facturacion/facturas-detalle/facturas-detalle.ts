@@ -53,15 +53,16 @@ export class FacturaDetalle {
   esAdministrador = computed(() => this.sesionService.usuarioActual()?.rol === 'Administrador');
 
   puedeRegistrarPago = computed(() => {
-    const factura = this.factura();
+  const factura = this.factura();
 
-    return (
-      factura !== null &&
-      factura.estado === 'Pendiente' &&
-      (factura.pagos ?? []).length === 0 &&
-      Number(factura.total) > 0
-    );
-  });
+  return (
+    factura !== null &&
+    factura.estado === 'Pendiente' &&
+    factura.requiereConciliacionFinanciera === false &&
+    (factura.pagos ?? []).length === 0 &&
+    Number(factura.total) > 0
+  );
+});
 
   puedeAnularFactura = computed(() => {
     const factura = this.factura();

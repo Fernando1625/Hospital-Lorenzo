@@ -185,6 +185,24 @@
       </div>
     </div>
 
+    @if (f.requiereConciliacionFinanciera === true) {
+      <div class="tarjeta">
+        <h2>Conciliación financiera requerida</h2>
+
+        <p class="nota">
+          Esta factura tiene una nota de crédito asociada. El registro de pagos no está disponible
+          hasta resolver su conciliación financiera.
+        </p>
+      </div>
+    } @else if (f.estado === 'Pendiente' && f.requiereConciliacionFinanciera === undefined) {
+      <div class="tarjeta">
+        <p class="nota">
+          No se pudo verificar el estado de conciliación financiera. Actualice la información antes
+          de registrar un pago.
+        </p>
+      </div>
+    }
+
     @if (puedeRegistrarPago()) {
       <div class="tarjeta">
         <h2>Registrar pago</h2>

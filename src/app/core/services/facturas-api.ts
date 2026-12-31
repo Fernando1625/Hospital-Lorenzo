@@ -84,6 +84,8 @@ export interface FacturaApi {
 
   estado: EstadoFactura;
 
+  requiereConciliacionFinanciera?: boolean;
+
   motivoAnulacion: string | null;
   fechaAnulacion: string | null;
 
