@@ -24,13 +24,14 @@ import {
     fallarTarea
 } from '../repositories/task.repository.js';
 
-import { exigirConfiguracionCorreo } from '../config/mail.config.js';
+import { exigirConfiguracionCorreo, resolverDestinatarioPruebas } from '../config/mail.config.js';
 
 import {
     buscarEnvioCorreo,
     crearEnvioCorreo,
     iniciarEnvioCorreo,
-    actualizarResultadoCorreo
+    actualizarResultadoCorreo,
+    buscarCompradorCorreoComprobante
 } from '../repositories/mail.repository.js';
 
 import { enviarCorreoComprobante, generarIdentificadorMensaje } from '../utils/mail.js';
@@ -502,26 +503,13 @@ const procesarCorreo = async tarea => {
 
         let envio = await buscarEnvioCorreo(actual.id, cliente);
 
-        if (!envio) {
-            envio = await crearEnvioCorreo(
-                {
-                    comprobanteId: actual.id,
-
-                    destinatario: configuracion.SMTP_DESTINATARIO_PRUEBAS,
-
-                    asunto: 'Hospital-Lorenzo - Comprobante electronico de pruebas'
-                },
-                cliente
-            );
-        }
-
-        if (envio.estado === 'ENVIADO') {
+        if (envio?.estado === 'ENVIADO') {
             await finalizarTarea(tarea, cliente);
 
             return null;
         }
 
-        if (envio.estado === 'PROCESANDO') {
+        if (envio?.estado === 'PROCESANDO') {
             exigirCambio(
                 await actualizarResultadoCorreo(
                     envio.id,
@@ -546,13 +534,34 @@ const procesarCorreo = async tarea => {
             return null;
         }
 
-        if (envio.estado === 'FALLIDO') {
+        if (envio?.estado === 'FALLIDO') {
             await fallarTarea(tarea.id, tarea.tokenBloqueo, 'SMTP_REVISION_REQUERIDA', cliente);
 
             return null;
         }
 
-        if (envio.destinatario !== configuracion.SMTP_DESTINATARIO_PRUEBAS) {
+        const comprador = await buscarCompradorCorreoComprobante(actual.id, cliente);
+
+        if (!comprador) {
+            throw errorEstado();
+        }
+
+        const destinatario = resolverDestinatarioPruebas(comprador.compradorCorreo, configuracion);
+
+        if (!envio) {
+            envio = await crearEnvioCorreo(
+                {
+                    comprobanteId: actual.id,
+
+                    destinatario,
+
+                    asunto: 'Hospital-Lorenzo - Comprobante electronico de pruebas'
+                },
+                cliente
+            );
+        }
+
+        if (envio.destinatario !== destinatario) {
             throw new AppError(
                 'El destinatario de pruebas fue modificado',
                 409,

@@ -133,7 +133,8 @@ export const bloquearComprobante = async (id, cliente) => {
             ${camposComprobante},
             c.xml_generado AS "xmlGenerado",
             c.xml_firmado AS "xmlFirmado",
-            c.xml_autorizado AS "xmlAutorizado"
+            c.xml_autorizado AS "xmlAutorizado",
+            (c.ride_pdf IS NOT NULL) AS "rideDisponible"
         FROM public.comprobantes_electronicos c
         WHERE c.id = $1
         FOR UPDATE OF c;

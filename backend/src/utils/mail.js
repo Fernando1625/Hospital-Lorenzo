@@ -2,6 +2,7 @@ import nodemailer from 'nodemailer';
 import { createHash } from 'node:crypto';
 
 import { AppError } from '../errors/app.error.js';
+import { destinatarioPruebasPermitido } from '../config/mail.config.js';
 
 export const generarIdentificadorMensaje = (claveAcceso, remitente) => {
     const dominio = remitente.split('@')[1];
@@ -15,7 +16,7 @@ export const generarIdentificadorMensaje = (claveAcceso, remitente) => {
 
 export const enviarCorreoComprobante = async (datos, configuracion) => {
     if (
-        datos.destinatario !== configuracion.SMTP_DESTINATARIO_PRUEBAS ||
+        !destinatarioPruebasPermitido(datos.destinatario, configuracion) ||
         !/^\d{49}$/.test(datos.claveAcceso) ||
         typeof datos.xmlAutorizado !== 'string' ||
         !datos.xmlAutorizado.trim() ||

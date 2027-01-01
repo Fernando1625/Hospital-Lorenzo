@@ -94,7 +94,19 @@ export const contarFacturas = async (buscar, estado, pacienteId, cliente = pool)
 export const buscarFactura = async (id, cliente = pool) => {
     const resultado = await cliente.query(
         `
-        SELECT ${camposFactura}
+        SELECT
+            ${camposFactura},
+            EXISTS (
+                SELECT 1
+                FROM public.notas_credito nc
+                LEFT JOIN public.comprobantes_electronicos c
+                    ON c.nota_credito_id = nc.id
+                WHERE nc.factura_id = f.id
+                  AND COALESCE(
+                      c.estado_tributario,
+                      'PENDIENTE'
+                  ) <> 'ANULADO'
+            ) AS "requiereConciliacionFinanciera"
         FROM public.facturas f
         LEFT JOIN public.comprobantes_electronicos ce
             ON ce.factura_id = f.id
