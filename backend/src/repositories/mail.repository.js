@@ -107,3 +107,22 @@ export const marcarEnvioCorreoAgotado = async (comprobanteId, cliente) => {
         [comprobanteId]
     );
 };
+
+export const buscarCompradorCorreoComprobante = async (comprobanteId, cliente) => {
+    const resultado = await cliente.query(
+        `
+        SELECT
+            f.comprador_correo AS "compradorCorreo"
+        FROM public.comprobantes_electronicos c
+        LEFT JOIN public.notas_credito nc
+            ON nc.id = c.nota_credito_id
+        INNER JOIN public.facturas f
+            ON f.id = COALESCE(c.factura_id, nc.factura_id)
+        WHERE c.id = $1
+          AND c.ambiente = 1;
+        `,
+        [comprobanteId]
+    );
+
+    return resultado.rows[0] ?? null;
+};

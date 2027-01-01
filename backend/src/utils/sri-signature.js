@@ -6,7 +6,7 @@ import { SignedXml, C14nCanonicalization } from 'xml-crypto';
 import { signInvoiceXml, signCreditNoteXml } from 'ec-sri-invoice-signer';
 
 import { AppError } from '../errors/app.error.js';
-import { exigirConfiguracionSri } from '../config/sri.config.js';
+import { exigirConfiguracionFirmaSri } from '../config/sri.config.js';
 
 const NS_FIRMA = 'http://www.w3.org/2000/09/xmldsig#';
 const NS_XADES = 'http://uri.etsi.org/01903/v1.3.2#';
@@ -191,7 +191,7 @@ const verificarFirma = (xmlOriginal, xmlFirmado, huellaEsperada) => {
 };
 
 export const firmarComprobanteXml = async xml => {
-    const configuracion = exigirConfiguracionSri();
+    const configuracion = exigirConfiguracionFirmaSri();
 
     const huellaEsperada = normalizarHuella(process.env.SRI_CERTIFICADO_HUELLA_SHA256);
 

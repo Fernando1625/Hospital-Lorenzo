@@ -7,7 +7,7 @@ import { ejecutarTransaccion } from '../database/transaction.js';
 
 import { obtenerConfiguracionWorker } from '../config/worker.config.js';
 
-import { obtenerConfiguracionSri } from '../config/sri.config.js';
+import { obtenerConfiguracionSri, exigirConfiguracionFirmaSri } from '../config/sri.config.js';
 
 import { obtenerConfiguracionCorreo } from '../config/mail.config.js';
 
@@ -113,6 +113,8 @@ const iniciarWorker = async () => {
 
             return;
         }
+
+        exigirConfiguracionFirmaSri();
 
         const tipos = obtenerTiposHabilitados();
 
