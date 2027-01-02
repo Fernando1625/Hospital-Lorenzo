@@ -9,7 +9,7 @@
 
 .facturacion .filtros {
   --columnas-filtros: 2;
-  --proporcion-filtros: minmax(0, 2fr) minmax(0, 1fr);
+  --proporcion-filtros: minmax(0, 1fr) minmax(0, 1fr);
 }
 
 .facturacion .tabla-contenedor {
@@ -38,4 +38,28 @@
   white-space: nowrap;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+}
+
+.titulo-resumen {
+  margin: 0 0 12px;
+  font-size: 17px;
+  color: #183153;
+}
+
+.acciones-filtros {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 16px;
+}
+
+.acciones-filtros button:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+.error-rango {
+  padding: 12px;
+  border-radius: 8px;
+  color: #a32119;
+  background: #fff0ef;
 }

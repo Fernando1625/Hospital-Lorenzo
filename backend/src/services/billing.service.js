@@ -192,6 +192,8 @@ export const listarFacturas = async (datos, usuarioId, sesionId) => {
             datos.buscar,
             datos.estado,
             datos.pacienteId,
+            datos.fechaDesde,
+            datos.fechaHasta,
             datos.limite,
             desplazamiento,
             cliente
@@ -201,6 +203,8 @@ export const listarFacturas = async (datos, usuarioId, sesionId) => {
             datos.buscar,
             datos.estado,
             datos.pacienteId,
+            datos.fechaDesde,
+            datos.fechaHasta,
             cliente
         );
 

@@ -14,6 +14,7 @@
     </a>
   </div>
 
+  <h2 class="titulo-resumen">Resumen general</h2>
   <div class="estadisticas">
     <div class="tarjeta">
       <span>Total de facturas</span>
@@ -93,9 +94,46 @@
           }
         </select>
       </div>
+
+      <div class="campo-filtro">
+        <label for="fechaDesde">Fecha de emisión desde</label>
+        <input
+          id="fechaDesde"
+          type="date"
+          min="0001-01-01"
+          max="9999-12-31"
+          [(ngModel)]="fechaDesde"
+          (ngModelChange)="aplicarFiltros()"
+          [attr.aria-invalid]="errorRango() ? 'true' : null"
+          [attr.aria-describedby]="errorRango() ? 'error-rango' : null"
+        />
+      </div>
+
+      <div class="campo-filtro">
+        <label for="fechaHasta">Fecha de emisión hasta</label>
+        <input
+          id="fechaHasta"
+          type="date"
+          min="0001-01-01"
+          max="9999-12-31"
+          [(ngModel)]="fechaHasta"
+          (ngModelChange)="aplicarFiltros()"
+          [attr.aria-invalid]="errorRango() ? 'true' : null"
+          [attr.aria-describedby]="errorRango() ? 'error-rango' : null"
+        />
+      </div>
     </div>
 
-    @if (cargando()) {
+    <div class="acciones-filtros">
+      <button type="button" class="btn-ver-factura" (click)="limpiarFiltros()"
+        [disabled]="!busqueda && filtroEstado === 'todos' && !fechaDesde && !fechaHasta">
+        Limpiar filtros
+      </button>
+    </div>
+
+    @if (errorRango()) {
+      <p id="error-rango" class="error-rango" role="alert">{{ errorRango() }}</p>
+    } @else if (cargando()) {
       <p role="status">Cargando facturas...</p>
     } @else if (mensajeError()) {
       <p role="alert">{{ mensajeError() }}</p>

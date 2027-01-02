@@ -428,6 +428,60 @@ test('Permite consultar facturas con paginacion', async contexto => {
     assert.equal(resultado.cuerpo.datos.paginacion.total, 1);
 });
 
+test('Combina fechas con busqueda, estado, paciente y paginacion en listado y total', async contexto => {
+    const consultas = simular(contexto, { rol: 'Facturación' });
+    const resultado = await solicitud(
+        '?buscar=Paciente&estado=Pagada&pacienteId=60&fechaDesde=2027-01-01&fechaHasta=2027-01-31&pagina=1&limite=5'
+    );
+    assert.equal(resultado.estado, 200);
+    assert.equal(resultado.cuerpo.datos.paginacion.total, 1);
+    assert.equal(resultado.cuerpo.datos.paginacion.limite, 5);
+
+    const listado = consultas.find(consulta => consulta.sql.startsWith('SELECT f.id, f.numero,'));
+    const total = consultas.find(consulta =>
+        consulta.sql.startsWith('SELECT COUNT(*)::integer AS total FROM public.facturas')
+    );
+    const filtros = ['Paciente', 'Pagada', 60, '2027-01-01', '2027-01-31'];
+
+    assert.deepEqual(listado.parametros, [...filtros, 5, 0]);
+    assert.deepEqual(total.parametros, filtros);
+
+    for (const consulta of [listado, total]) {
+        assert.match(
+            consulta.sql,
+            /f\.fecha_emision >= \( \$4::date::timestamp AT TIME ZONE 'America\/Guayaquil' \)/
+        );
+        assert.match(
+            consulta.sql,
+            /f\.fecha_emision < \( \(\$5::date \+ 1\)::timestamp AT TIME ZONE 'America\/Guayaquil' \)/
+        );
+    }
+    assert.match(listado.sql, /LIMIT \$6 OFFSET \$7/);
+});
+
+test('Permite filtrar con una sola fecha y sin fechas conservando la consulta anterior', async contexto => {
+    const consultas = simular(contexto);
+
+    for (const ruta of ['?fechaHasta=2027-01-02', '?fechaDesde=2027-01-02', '']) {
+        const resultado = await solicitud(ruta);
+        assert.equal(resultado.estado, 200);
+    }
+
+    const listado = consultas.filter(consulta => consulta.sql.startsWith('SELECT f.id, f.numero,'));
+    assert.deepEqual(listado.map(consulta => consulta.parametros.slice(3, 5)), [
+        [null, '2027-01-02'],
+        ['2027-01-02', null],
+        [null, null]
+    ]);
+});
+
+test('Rechaza rangos invertidos sin consultar ni modificar facturas', async contexto => {
+    const consultas = simular(contexto);
+    const resultado = await solicitud('?fechaDesde=2027-01-03&fechaHasta=2027-01-02');
+    assert.equal(resultado.estado, 422);
+    assert.equal(ejecutoConsulta(consultas, 'BEGIN'), false);
+});
+
 test('Consulta una factura con sus detalles e impuestos', async contexto => {
     simular(contexto);
 

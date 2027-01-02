@@ -421,6 +421,8 @@ export const rutasFinancieras = {
     '/facturas': {
         get: documentar('Facturacion', {
             resumen: 'Listar facturas',
+            descripcion:
+                'Filtra por fecha de emision mediante fechaDesde y fechaHasta (AAAA-MM-DD). Ambos limites son opcionales e inclusivos segun America/Guayaquil. La paginacion cuenta solo las coincidencias.',
 
             parametros: parametrosDesde(facturas.esquemaConsultaFacturas),
 

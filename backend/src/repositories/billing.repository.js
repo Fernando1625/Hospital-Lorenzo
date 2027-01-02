@@ -53,12 +53,26 @@ const filtroFacturas = `
     )
     AND ($2::text = 'todos' OR f.estado = $2)
     AND ($3::integer IS NULL OR f.paciente_id = $3)
+    AND (
+        $4::date IS NULL
+        OR f.fecha_emision >= (
+            $4::date::timestamp AT TIME ZONE 'America/Guayaquil'
+        )
+    )
+    AND (
+        $5::date IS NULL
+        OR f.fecha_emision < (
+            ($5::date + 1)::timestamp AT TIME ZONE 'America/Guayaquil'
+        )
+    )
 `;
 
 export const listarFacturas = async (
     buscar,
     estado,
     pacienteId,
+    fechaDesde,
+    fechaHasta,
     limite,
     desplazamiento,
     cliente = pool
@@ -71,22 +85,37 @@ export const listarFacturas = async (
             ON ce.factura_id = f.id
         ${filtroFacturas}
         ORDER BY f.fecha_emision DESC, f.id DESC
-        LIMIT $4 OFFSET $5;
+        LIMIT $6 OFFSET $7;
         `,
-        [buscar, estado, pacienteId ?? null, limite, desplazamiento]
+        [
+            buscar,
+            estado,
+            pacienteId ?? null,
+            fechaDesde ?? null,
+            fechaHasta ?? null,
+            limite,
+            desplazamiento
+        ]
     );
 
     return resultado.rows;
 };
 
-export const contarFacturas = async (buscar, estado, pacienteId, cliente = pool) => {
+export const contarFacturas = async (
+    buscar,
+    estado,
+    pacienteId,
+    fechaDesde,
+    fechaHasta,
+    cliente = pool
+) => {
     const resultado = await cliente.query(
         `
         SELECT COUNT(*)::integer AS total
         FROM public.facturas f
         ${filtroFacturas};
         `,
-        [buscar, estado, pacienteId ?? null]
+        [buscar, estado, pacienteId ?? null, fechaDesde ?? null, fechaHasta ?? null]
     );
 
     return resultado.rows[0].total;

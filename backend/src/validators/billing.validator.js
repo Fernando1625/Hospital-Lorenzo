@@ -66,17 +66,31 @@ export const esquemaIdFactura = z.strictObject({
     id: z.coerce.number().int().positive().max(2147483647)
 });
 
-export const esquemaConsultaFacturas = z.strictObject({
-    buscar: z.string().trim().max(100).default(''),
-
-    estado: z.enum(['todos', 'Pendiente', 'Pagada', 'Anulada']).default('todos'),
-
-    pagina: z.coerce.number().int().min(1).max(100000).default(1),
-
-    limite: z.coerce.number().int().min(1).max(100).default(10),
-
-    pacienteId: z.coerce.number().int().positive().max(2147483647).optional()
+const fechaConsulta = z.iso.date().refine(fecha => !fecha.startsWith('0000-'), {
+    message: 'Ingrese una fecha de calendario valida'
 });
+
+export const esquemaConsultaFacturas = z
+    .strictObject({
+        buscar: z.string().trim().max(100).default(''),
+
+        estado: z.enum(['todos', 'Pendiente', 'Pagada', 'Anulada']).default('todos'),
+
+        pagina: z.coerce.number().int().min(1).max(100000).default(1),
+
+        limite: z.coerce.number().int().min(1).max(100).default(10),
+
+        pacienteId: z.coerce.number().int().positive().max(2147483647).optional(),
+        fechaDesde: fechaConsulta.optional(),
+        fechaHasta: fechaConsulta.optional()
+    })
+    .refine(
+        datos => !datos.fechaDesde || !datos.fechaHasta || datos.fechaDesde <= datos.fechaHasta,
+        {
+            path: ['fechaHasta'],
+            message: 'La fecha final no puede ser anterior a la inicial'
+        }
+    );
 
 export const esquemaRegistrarPago = z
     .strictObject({
