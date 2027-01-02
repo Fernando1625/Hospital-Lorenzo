@@ -353,3 +353,49 @@
     animation: none;
   }
 }
+
+.recuperacion {
+  margin-top: 22px;
+  color: #475569;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.recuperacion summary {
+  color: #1763ac;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.recuperacion summary:focus-visible {
+  outline: 3px solid #f59e0b;
+  outline-offset: 4px;
+}
+
+.recuperacion h3 {
+  color: #183153;
+  font-size: 15px;
+  margin: 14px 0 6px;
+}
+
+.recuperacion ol {
+  padding-left: 20px;
+  margin: 0;
+}
+
+.recuperacion li + li {
+  margin-top: 6px;
+}
+
+.recuperacion p {
+  margin-bottom: 0;
+}
+
+.mensaje-exito {
+  background: #edf9f1;
+  color: #166534;
+  border-radius: 8px;
+  padding: 12px;
+  margin-bottom: 16px;
+  font-size: 13px;
+}

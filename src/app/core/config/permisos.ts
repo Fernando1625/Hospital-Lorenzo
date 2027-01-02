@@ -7,13 +7,21 @@ export type ModuloSistema =
   | 'citas'
   | 'historial'
   | 'usuarios'
-  | 'facturacion';
+  | 'facturacion'
+  | 'cuenta';
 
 export const PERMISOS_MODULOS: Record<
   ModuloSistema,
   readonly RolUsuario[]
 > = {
   dashboard: [
+    'Administrador',
+    'Médico',
+    'Recepción',
+    'Facturación'
+  ],
+
+  cuenta: [
     'Administrador',
     'Médico',
     'Recepción',

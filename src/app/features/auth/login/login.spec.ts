@@ -19,6 +19,14 @@ describe('Login', () => {
     await fixture.whenStable();
   });
 
+  it('ofrece recuperacion asistida sin solicitar credenciales ni enviar correos', () => {
+    fixture.detectChanges();
+    const detalles = fixture.nativeElement.querySelector('.recuperacion') as HTMLDetailsElement;
+    expect(detalles.querySelector('summary')?.textContent).toContain('¿Olvidaste tu contraseña?');
+    expect(detalles.textContent).toContain('verificará tu identidad');
+    expect(detalles.querySelector('input')).toBeNull();
+  });
+
   it('should create', () => {
     expect(component).toBeTruthy();
   });

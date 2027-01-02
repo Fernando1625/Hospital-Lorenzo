@@ -56,6 +56,9 @@ export const authInterceptor: HttpInterceptorFn = (
             if (
                 !(error instanceof HttpErrorResponse) ||
                 error.status !== 401 ||
+                (req.url === `${API_URL}/auth/change-password` &&
+                    req.method === 'POST' &&
+                    error.error?.codigo === 'CREDENCIALES_INVALIDAS') ||
                 sesion.obtenerVersion() !== version
             ) {
                 return throwError(() => error);
@@ -87,6 +90,9 @@ export const authInterceptor: HttpInterceptorFn = (
                     if (
                         errorRenovacion instanceof HttpErrorResponse &&
                         errorRenovacion.status === 401 &&
+                        !(req.url === `${API_URL}/auth/change-password` &&
+                            req.method === 'POST' &&
+                            errorRenovacion.error?.codigo === 'CREDENCIALES_INVALIDAS') &&
                         sesion.obtenerVersion() === version
                     ) {
                         sesion.cerrarSesion();

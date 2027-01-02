@@ -29,6 +29,14 @@ export const routes: Routes = [
       },
 
       {
+        path: 'cuenta',
+        loadComponent: () =>
+          import('./features/auth/cambiar-contrasena/cambiar-contrasena').then(
+            (m) => m.CambiarContrasena,
+          ),
+      },
+
+      {
         path: 'pacientes',
         loadComponent: () =>
           import('./features/pacientes/pacientes-lista/pacientes-lista').then(
