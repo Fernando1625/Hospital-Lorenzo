@@ -156,6 +156,36 @@ test('Rechaza filtros incorrectos de facturas', () => {
     );
 });
 
+test('Acepta rangos de fechas inclusivos y limites de fecha independientes', () => {
+    for (const filtros of [
+        { fechaDesde: '2027-01-01', fechaHasta: '2027-01-31' },
+        { fechaDesde: '2027-01-02', fechaHasta: '2027-01-02' },
+        { fechaDesde: '2028-02-29' },
+        { fechaHasta: '2027-01-31' }
+    ]) {
+        const resultado = esquemaConsultaFacturas.safeParse({ ...filtros, estado: 'Pagada' });
+        assert.equal(resultado.success, true);
+        assert.equal(resultado.data.fechaDesde, filtros.fechaDesde);
+        assert.equal(resultado.data.fechaHasta, filtros.fechaHasta);
+        assert.equal(resultado.data.estado, 'Pagada');
+    }
+});
+
+test('Rechaza rangos invertidos, fechas inexistentes y valores no ISO', () => {
+    for (const filtros of [
+        { fechaDesde: '2027-01-03', fechaHasta: '2027-01-02' },
+        { fechaDesde: '2027-02-29' },
+        { fechaDesde: '2027-04-31' },
+        { fechaHasta: '31/01/2027' },
+        { fechaHasta: '2027-01-01T00:00:00Z' },
+        { fechaDesde: '0000-01-01' },
+        { fechaHasta: '' },
+        { fechaDesde: ['2027-01-01', '2027-01-02'] }
+    ]) {
+        assert.equal(esquemaConsultaFacturas.safeParse(filtros).success, false);
+    }
+});
+
 test('Acepta pagos en efectivo sin referencia', () => {
     const resultado = esquemaRegistrarPago.safeParse({
         formaPago: 'efectivo'

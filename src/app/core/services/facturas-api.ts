@@ -160,7 +160,14 @@ export class FacturasApiService {
   private http = inject(HttpClient);
   private url = `${API_URL}/facturas`;
 
-  listarFacturas(buscar = '', estado: EstadoFactura | 'todos' = 'todos', pagina = 1, limite = 10) {
+  listarFacturas(
+    buscar = '',
+    estado: EstadoFactura | 'todos' = 'todos',
+    pagina = 1,
+    limite = 10,
+    fechaDesde = '',
+    fechaHasta = '',
+  ) {
     return this.http
       .get<RespuestaApi<ListadoFacturas>>(this.url, {
         params: {
@@ -168,6 +175,8 @@ export class FacturasApiService {
           estado,
           pagina,
           limite,
+          ...(fechaDesde ? { fechaDesde } : {}),
+          ...(fechaHasta ? { fechaHasta } : {}),
         },
       })
       .pipe(map((respuesta) => respuesta.datos));

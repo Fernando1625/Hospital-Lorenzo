@@ -15,6 +15,19 @@ import {
 import { EstadoFactura } from '../../../shared/models/factura.model';
 import { mensajeErrorApi } from '../../../core/config/api';
 
+const fechaValida = (fecha: string): boolean => {
+  if (!fecha) {
+    return true;
+  }
+
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || fecha.startsWith('0000-')) {
+    return false;
+  }
+
+  const instante = new Date(`${fecha}T00:00:00Z`);
+  return !Number.isNaN(instante.getTime()) && instante.toISOString().slice(0, 10) === fecha;
+};
+
 @Component({
   selector: 'app-facturas-lista',
   standalone: true,
@@ -29,6 +42,8 @@ export class FacturasLista {
 
   busqueda = '';
   filtroEstado: EstadoFactura | 'todos' = 'todos';
+  fechaDesde = '';
+  fechaHasta = '';
 
   pagina = 1;
   limite = 10;
@@ -41,6 +56,7 @@ export class FacturasLista {
 
   cargando = signal(true);
   mensajeError = signal('');
+  errorRango = signal('');
 
   readonly estados: EstadoFactura[] = ['Pendiente', 'Pagada', 'Anulada'];
 
@@ -52,6 +68,21 @@ export class FacturasLista {
         switchMap(() => {
           this.cargando.set(true);
           this.mensajeError.set('');
+          this.errorRango.set('');
+
+          if (!fechaValida(this.fechaDesde) || !fechaValida(this.fechaHasta)) {
+            this.errorRango.set('Ingrese fechas de calendario válidas.');
+          } else if (this.fechaDesde && this.fechaHasta && this.fechaDesde > this.fechaHasta) {
+            this.errorRango.set('La fecha hasta no puede ser anterior a la fecha desde.');
+          }
+
+          if (this.errorRango()) {
+            this.facturas.set([]);
+            this.totalRegistros.set(0);
+            this.totalPaginas.set(0);
+            this.cargando.set(false);
+            return EMPTY;
+          }
 
           return timer(250).pipe(
             switchMap(() =>
@@ -61,6 +92,8 @@ export class FacturasLista {
                   this.filtroEstado,
                   this.pagina,
                   this.limite,
+                  this.fechaDesde,
+                  this.fechaHasta,
                 ),
 
                 resumen: this.facturasService.obtenerResumen(),
@@ -108,6 +141,14 @@ export class FacturasLista {
   aplicarFiltros(): void {
     this.pagina = 1;
     this.cargarFacturas();
+  }
+
+  limpiarFiltros(): void {
+    this.busqueda = '';
+    this.filtroEstado = 'todos';
+    this.fechaDesde = '';
+    this.fechaHasta = '';
+    this.aplicarFiltros();
   }
 
   cambiarPagina(pagina: number): void {
