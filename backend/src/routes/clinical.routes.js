@@ -13,7 +13,8 @@ import {
     esquemaIdAtencion,
     esquemaIdHistorialPaciente,
     esquemaConsultaHistorial,
-    esquemaCrearRectificacion
+    esquemaCrearRectificacion,
+    esquemaActualizarAntecedentes
 } from '../validators/clinical.validator.js';
 
 import * as controlador from '../controllers/clinical.controller.js';
@@ -38,6 +39,21 @@ router.get(
     validarParams(esquemaIdHistorialPaciente),
     validarQuery(esquemaConsultaHistorial),
     controlador.obtenerHistorial
+);
+
+router.get(
+    '/pacientes/:pacienteId/antecedentes',
+    permitirConsulta,
+    validarParams(esquemaIdHistorialPaciente),
+    controlador.obtenerAntecedentes
+);
+
+router.put(
+    '/pacientes/:pacienteId/antecedentes',
+    permitirGestionClinica,
+    validarParams(esquemaIdHistorialPaciente),
+    validarBody(esquemaActualizarAntecedentes),
+    controlador.actualizarAntecedentes
 );
 
 router.get(

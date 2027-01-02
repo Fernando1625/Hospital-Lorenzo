@@ -37,6 +37,29 @@ export interface PacienteHistorial {
   estado: boolean;
 }
 
+export interface AntecedentesClinicosApi {
+  id: number;
+  pacienteId: number;
+  medicoId: number;
+  usuarioId: number;
+  medicoNombre: string;
+  antecedentes: string | null;
+  alergias: string | null;
+  motivo: string;
+  fechaRegistro: string;
+}
+
+export interface EstadoAntecedentesApi {
+  actual: AntecedentesClinicosApi | null;
+}
+
+export interface DatosActualizarAntecedentes {
+  versionActual: number | null;
+  antecedentes: string | null;
+  alergias: string | null;
+  motivo: string;
+}
+
 export interface RectificacionApi {
   id: number;
   atencionId: number;
@@ -88,6 +111,21 @@ export class HistorialApiService {
           limite,
         },
       })
+      .pipe(map((respuesta) => respuesta.datos));
+  }
+
+  obtenerAntecedentes(pacienteId: number) {
+    return this.http
+      .get<RespuestaApi<EstadoAntecedentesApi>>(`${this.url}/pacientes/${pacienteId}/antecedentes`)
+      .pipe(map((respuesta) => respuesta.datos));
+  }
+
+  actualizarAntecedentes(pacienteId: number, datos: DatosActualizarAntecedentes) {
+    return this.http
+      .put<RespuestaApi<EstadoAntecedentesApi>>(
+        `${this.url}/pacientes/${pacienteId}/antecedentes`,
+        datos,
+      )
       .pipe(map((respuesta) => respuesta.datos));
   }
 

@@ -64,3 +64,10 @@ export const esquemaCrearRectificacion = z.strictObject({
             message: 'Debe indicar al menos un campo para rectificar'
         })
 });
+
+export const esquemaActualizarAntecedentes = z.strictObject({
+    versionActual: id.nullable(),
+    antecedentes: textoClinico.nullable(),
+    alergias: textoClinico.nullable(),
+    motivo: z.string().trim().min(5).max(500)
+});

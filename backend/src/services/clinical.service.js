@@ -7,6 +7,7 @@ import { bloquearUsuario, buscarSesionActiva } from '../repositories/auth.reposi
 import { bloquearAdministracion } from '../repositories/user.repository.js';
 
 import * as repositorio from '../repositories/clinical.repository.js';
+import { verificarCambioAntecedentes } from '../utils/clinical-antecedents.js';
 
 const rolesConsulta = [ROLES.ADMINISTRADOR, ROLES.MEDICO];
 
@@ -303,5 +304,75 @@ export const rectificarAtencion = async (id, datos, usuarioId, sesionId) => {
             atencion: aplicarRectificaciones(original, [...anteriores, rectificacion]),
             rectificacion
         };
+    });
+};
+
+export const obtenerAntecedentesPaciente = async (pacienteId, usuarioId, sesionId) => {
+    return ejecutarTransaccion(async cliente => {
+        const usuario = await verificarPermisos(usuarioId, sesionId, rolesConsulta, cliente);
+        const filtroMedico = usuario.rol === ROLES.MEDICO ? usuarioId : null;
+
+        const paciente = await repositorio.buscarPacienteHistorial(pacienteId, filtroMedico, cliente);
+
+        if (!paciente) {
+            throw pacienteNoEncontrado();
+        }
+
+        const actual = await repositorio.buscarAntecedentesActuales(pacienteId, cliente);
+
+        await repositorio.registrarAuditoriaClinica(
+            usuarioId,
+            'CONSULTAR_ANTECEDENTES',
+            'PACIENTES',
+            pacienteId,
+            cliente
+        );
+
+        return { actual };
+    });
+};
+
+export const actualizarAntecedentesPaciente = async (pacienteId, datos, usuarioId, sesionId) => {
+    return ejecutarTransaccion(async cliente => {
+        await bloquearAdministracion(cliente);
+        await verificarPermisos(usuarioId, sesionId, [ROLES.MEDICO], cliente);
+
+        const paciente = await repositorio.buscarPacienteHistorial(pacienteId, usuarioId, cliente);
+
+        if (!paciente) {
+            throw pacienteNoEncontrado();
+        }
+
+        if (!paciente.estado) {
+            throw new AppError('El paciente se encuentra inactivo', 409, 'PACIENTE_INACTIVO');
+        }
+
+        const medico = await repositorio.buscarMedicoClinico(usuarioId, cliente);
+
+        if (!medico) {
+            throw accesoDenegado();
+        }
+
+        const vigente = await repositorio.buscarAntecedentesActuales(pacienteId, cliente);
+
+        verificarCambioAntecedentes(vigente, datos);
+
+        const actual = await repositorio.crearVersionAntecedentes(
+            pacienteId,
+            medico.id,
+            usuarioId,
+            datos,
+            cliente
+        );
+
+        await repositorio.registrarAuditoriaClinica(
+            usuarioId,
+            'ACTUALIZAR_ANTECEDENTES',
+            'ANTECEDENTES_CLINICOS',
+            actual.id,
+            cliente
+        );
+
+        return { actual };
     });
 };

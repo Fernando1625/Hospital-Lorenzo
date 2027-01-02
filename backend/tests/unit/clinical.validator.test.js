@@ -6,7 +6,8 @@ import {
     esquemaIdAtencion,
     esquemaIdHistorialPaciente,
     esquemaConsultaHistorial,
-    esquemaCrearRectificacion
+    esquemaCrearRectificacion,
+    esquemaActualizarAntecedentes
 } from '../../src/validators/clinical.validator.js';
 
 const atencionValida = {
@@ -157,4 +158,32 @@ test('Rechaza signos vitales incorrectos en rectificaciones', () => {
     });
 
     assert.equal(resultado.success, false);
+});
+
+const datosAntecedentes = {
+    versionActual: null,
+    antecedentes: 'Antecedentes de demostracion',
+    alergias: null,
+    motivo: 'Registro de prueba'
+};
+
+test('Acepta antecedentes independientes de una atencion', () => {
+    const resultado = esquemaActualizarAntecedentes.safeParse(datosAntecedentes);
+    assert.equal(resultado.success, true);
+});
+
+test('Rechaza campos vacios, motivo invalido y una version incorrecta', () => {
+    for (const cambios of [
+        { antecedentes: '   ' },
+        { alergias: 'a'.repeat(2001) },
+        { motivo: 'abc' },
+        { versionActual: 0 },
+        { medicoId: 99 },
+        { pacienteId: 2 }
+    ]) {
+        assert.equal(
+            esquemaActualizarAntecedentes.safeParse({ ...datosAntecedentes, ...cambios }).success,
+            false
+        );
+    }
 });

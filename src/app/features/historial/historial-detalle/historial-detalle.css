@@ -176,3 +176,116 @@ th {
   outline: 3px solid #f59e0b;
   outline-offset: 2px;
 }
+
+.datos-antecedentes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.datos-antecedentes h3 {
+  margin: 0 0 8px;
+  font-size: 15px;
+}
+
+.texto-clinico {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: #f4f7fb;
+  border: 1px solid #e1e7ef;
+  border-radius: 8px;
+  padding: 14px;
+  margin: 0;
+  line-height: 1.5;
+}
+
+.detalle-actualizacion {
+  color: #52647a;
+  font-size: 13px;
+  margin-top: 16px;
+  overflow-wrap: anywhere;
+}
+
+.detalle-actualizacion p {
+  margin: 5px 0;
+}
+
+.formulario-antecedentes fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+
+.formulario-antecedentes label {
+  display: block;
+  font-weight: 600;
+  margin: 12px 0 6px;
+}
+
+.formulario-antecedentes textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px;
+  border: 1px solid #aebdce;
+  border-radius: 8px;
+  font: inherit;
+  color: #183153;
+  resize: vertical;
+}
+
+.formulario-antecedentes textarea:focus-visible {
+  outline: 3px solid #f59e0b;
+  outline-offset: 2px;
+}
+
+.ayuda-antecedentes {
+  color: #52647a;
+  line-height: 1.5;
+}
+
+.acciones-antecedentes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+button.btn-nueva-atencion,
+button.btn-volver {
+  border: none;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.aviso-antecedentes,
+.error-antecedentes {
+  padding: 12px;
+  border-radius: 8px;
+  margin: 12px 0;
+}
+
+.aviso-antecedentes {
+  background: #e7f5ec;
+  color: #185b35;
+}
+
+.error-antecedentes {
+  background: #fcecec;
+  color: #9c2525;
+}
+
+@media (max-width: 650px) {
+  .datos-antecedentes {
+    grid-template-columns: 1fr;
+  }
+
+  .titulo-seccion {
+    flex-wrap: wrap;
+  }
+}
