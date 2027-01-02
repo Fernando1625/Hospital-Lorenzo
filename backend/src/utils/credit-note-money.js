@@ -22,6 +22,7 @@ export const calcularNotaCredito = (solicitudes, detallesOriginales, impuestosOr
     const mapa = new Map(detallesOriginales.map(detalle => [detalle.id, detalle]));
 
     let subtotal = 0n;
+    let descuentos = 0n;
     let impuestos = 0n;
 
     const detalles = solicitudes.map(solicitud => {
@@ -45,13 +46,11 @@ export const calcularNotaCredito = (solicitudes, detallesOriginales, impuestosOr
 
         const precio = convertirACentavos(original.precioUnitario);
 
-        const baseOriginal = precio * cantidadOriginal;
+        const brutoOriginal = precio * cantidadOriginal;
+        const descuentoOriginal = convertirACentavos(original.descuento ?? 0);
+        const baseOriginal = brutoOriginal - descuentoOriginal;
 
-        const baseAcreditada = precio * cantidadAcreditada;
-
-        const base = precio * cantidad;
-
-        if (convertirACentavos(original.subtotal) !== baseOriginal) {
+        if (baseOriginal <= 0n || convertirACentavos(original.subtotal) !== baseOriginal) {
             throw errorCredito('El subtotal de la factura original es inconsistente');
         }
 
@@ -65,11 +64,32 @@ export const calcularNotaCredito = (solicitudes, detallesOriginales, impuestosOr
 
         const impuesto = impuestosDetalle[0];
 
+        const baseAcreditada = convertirACentavos(impuesto.baseAcreditada);
+        const descuentoAcreditado = precio * cantidadAcreditada - baseAcreditada;
+
         if (
             convertirACentavos(impuesto.baseImponible) !== baseOriginal ||
-            convertirACentavos(impuesto.baseAcreditada) !== baseAcreditada
+            descuentoAcreditado < 0n ||
+            descuentoAcreditado > descuentoOriginal ||
+            baseAcreditada >= baseOriginal
         ) {
             throw errorCredito('La base imponible original es inconsistente');
+        }
+
+        const descuentoDisponible = descuentoOriginal - descuentoAcreditado;
+        const descuento =
+            (descuentoDisponible * cantidad + cantidadDisponible / 2n) / cantidadDisponible;
+        const base = precio * cantidad - descuento;
+        const baseRestante = baseOriginal - baseAcreditada - base;
+
+        if (
+            base <= 0n ||
+            baseRestante < 0n ||
+            (cantidad < cantidadDisponible && baseRestante === 0n)
+        ) {
+            throw errorCredito(
+                'La cantidad solicitada no permite distribuir el descuento. Acredite el saldo completo'
+            );
         }
 
         const iva = calcularIva(base, impuesto.tarifa);
@@ -77,7 +97,6 @@ export const calcularNotaCredito = (solicitudes, detallesOriginales, impuestosOr
         const ivaDisponible =
             convertirACentavos(impuesto.valor) - convertirACentavos(impuesto.valorAcreditado);
 
-        const baseRestante = precio * (cantidadDisponible - cantidad);
 
         const ivaRestante = calcularIva(baseRestante, impuesto.tarifa);
 
@@ -88,6 +107,7 @@ export const calcularNotaCredito = (solicitudes, detallesOriginales, impuestosOr
         }
 
         subtotal += base;
+        descuentos += descuento;
         impuestos += iva;
 
         return {
@@ -95,6 +115,7 @@ export const calcularNotaCredito = (solicitudes, detallesOriginales, impuestosOr
             descripcion: original.descripcion,
             cantidad: solicitud.cantidad,
             precioUnitario: formatearCentavos(precio),
+            descuento: formatearCentavos(descuento),
             subtotal: formatearCentavos(base),
 
             impuestos: [
@@ -112,6 +133,7 @@ export const calcularNotaCredito = (solicitudes, detallesOriginales, impuestosOr
 
     return {
         detalles,
+        descuento: formatearCentavos(descuentos),
         subtotal: formatearCentavos(subtotal),
         impuestos: formatearCentavos(impuestos),
         total: formatearCentavos(subtotal + impuestos)

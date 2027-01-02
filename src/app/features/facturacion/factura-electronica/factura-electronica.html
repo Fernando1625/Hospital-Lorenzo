@@ -224,7 +224,8 @@
 
           @for (detalle of nota.detalles ?? []; track detalle.id) {
             <p>
-              {{ detalle.descripcion }} - Cantidad: {{ detalle.cantidad }} - $
+              {{ detalle.descripcion }} - Cantidad: {{ detalle.cantidad }} - Descuento: $
+              {{ (detalle.descuento ?? 0) | number: '1.2-2' }} - Subtotal neto: $
               {{ detalle.subtotal | number: '1.2-2' }}
             </p>
           }

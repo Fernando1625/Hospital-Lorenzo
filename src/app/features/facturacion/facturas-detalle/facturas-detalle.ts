@@ -76,6 +76,10 @@ export class FacturaDetalle {
     );
   });
 
+  subtotalSinDescuento(factura: FacturaApi): number {
+    return Number(factura.subtotal) + Number(factura.descuento ?? 0);
+  }
+
   constructor() {
     this.cargarFactura();
   }

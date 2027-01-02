@@ -17,6 +17,7 @@ const camposFactura = `
     f.fecha_emision AS "fechaEmision",
     f.descripcion,
     f.subtotal,
+    f.descuento,
     f.impuestos,
     f.total,
     f.estado,
@@ -256,12 +257,13 @@ export const crearFactura = async (datos, cliente) => {
             descripcion,
             subtotal,
             impuestos,
-            total
+            total,
+            descuento
         )
         VALUES (
             $1, $2, $3, $4, $5,
             $6, $7, $8, $9, $10,
-            $11, $12, $13, $14, $15
+            $11, $12, $13, $14, $15, $16
         )
         RETURNING id;
         `,
@@ -280,7 +282,8 @@ export const crearFactura = async (datos, cliente) => {
             datos.descripcion,
             datos.subtotal,
             datos.impuestos,
-            datos.total
+            datos.total,
+            datos.descuento
         ]
     );
 
@@ -308,12 +311,13 @@ export const crearDetalleFactura = async (facturaId, detalle, cliente) => {
             factura_id,
             descripcion,
             cantidad,
-            precio_unitario
+            precio_unitario,
+            descuento
         )
-        VALUES ($1, $2, $3, $4)
-        RETURNING id, subtotal;
+        VALUES ($1, $2, $3, $4, $5)
+        RETURNING id, subtotal_neto AS subtotal;
         `,
-        [facturaId, detalle.descripcion, detalle.cantidad, detalle.precioUnitario]
+        [facturaId, detalle.descripcion, detalle.cantidad, detalle.precioUnitario, detalle.descuento]
     );
 
     return resultado.rows[0];
@@ -354,7 +358,8 @@ export const listarDetallesFactura = async (facturaId, cliente = pool) => {
             d.descripcion,
             d.cantidad,
             d.precio_unitario AS "precioUnitario",
-            d.subtotal
+            d.descuento,
+            d.subtotal_neto AS subtotal
         FROM public.detalles_factura d
         WHERE d.factura_id = $1
         ORDER BY d.id;

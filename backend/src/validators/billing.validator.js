@@ -41,6 +41,8 @@ const esquemaDetalleFactura = z.strictObject({
 
     precioUnitario: z.number().min(0.01).max(9999999999.99).multipleOf(0.01),
 
+    descuento: z.number().min(0).max(999999999999.99).multipleOf(0.01).default(0),
+
     impuestoIds: z
         .array(id)
         .min(1)

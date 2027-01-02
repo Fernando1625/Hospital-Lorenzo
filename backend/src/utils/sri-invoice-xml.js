@@ -1,7 +1,7 @@
 import { AppError } from '../errors/app.error.js';
 
 import {
-    calcularSubtotalDetalle,
+    calcularDetalleConDescuento,
     calcularImpuesto,
     convertirACentavos,
     formatearCentavos,
@@ -136,11 +136,16 @@ const procesarDetalles = detalles => {
     const grupos = new Map();
 
     let subtotalGeneral = 0n;
+    let descuentosGenerales = 0n;
     let impuestosGenerales = 0n;
 
     const xmlDetalles = detalles
         .map(detalle => {
-            const subtotal = calcularSubtotalDetalle(detalle.cantidad, detalle.precioUnitario);
+            const { subtotal, descuento } = calcularDetalleConDescuento(
+                detalle.cantidad,
+                detalle.precioUnitario,
+                detalle.descuento ?? 0
+            );
 
             if (
                 subtotal !== convertirACentavos(detalle.subtotal) ||
@@ -168,6 +173,7 @@ const procesarDetalles = detalles => {
             }
 
             subtotalGeneral = sumarCentavos(subtotalGeneral, subtotal);
+            descuentosGenerales = sumarCentavos(descuentosGenerales, descuento);
 
             impuestosGenerales = sumarCentavos(impuestosGenerales, valor);
 
@@ -210,7 +216,7 @@ const procesarDetalles = detalles => {
                     formatearCentavos(convertirACentavos(detalle.precioUnitario))
                 ),
 
-                etiqueta('descuento', '0.00'),
+                etiqueta('descuento', formatearCentavos(descuento)),
 
                 etiqueta('precioTotalSinImpuesto', formatearCentavos(subtotal)),
 
@@ -247,6 +253,7 @@ const procesarDetalles = detalles => {
         xmlDetalles,
         xmlImpuestos,
         subtotalGeneral,
+        descuentosGenerales,
         impuestosGenerales
     };
 };
@@ -289,6 +296,7 @@ export const generarXmlFactura = ({ factura, emisor, comprobante, detalles, pago
 
     if (
         resultado.subtotalGeneral !== convertirACentavos(factura.subtotal) ||
+        resultado.descuentosGenerales !== convertirACentavos(factura.descuento ?? 0) ||
         resultado.impuestosGenerales !== convertirACentavos(factura.impuestos) ||
         total !== convertirACentavos(factura.total)
     ) {
@@ -327,7 +335,7 @@ export const generarXmlFactura = ({ factura, emisor, comprobante, detalles, pago
 
         etiqueta('totalSinImpuestos', formatearCentavos(resultado.subtotalGeneral)),
 
-        etiqueta('totalDescuento', '0.00'),
+        etiqueta('totalDescuento', formatearCentavos(resultado.descuentosGenerales)),
 
         '<totalConImpuestos>',
         resultado.xmlImpuestos,

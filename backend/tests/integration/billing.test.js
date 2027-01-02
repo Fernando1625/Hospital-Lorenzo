@@ -465,7 +465,7 @@ test('Registra la factura calculando los importes en el servidor', async context
         item.sql.startsWith('INSERT INTO public.detalles_factura (')
     );
 
-    assert.deepEqual(detalle.parametros, [80, 'Consulta de prueba', 2, '25.50']);
+    assert.deepEqual(detalle.parametros, [80, 'Consulta de prueba', 2, '25.50', '0.00']);
 
     assert.equal(ejecutoConsulta(consultas, 'INSERT INTO public.detalles_factura_impuestos'), true);
 
@@ -732,4 +732,51 @@ test('Contexto de facturacion rechaza pacientes con identificador invalido', asy
     const resultado = await solicitud('/contexto/pacientes/0/atenciones');
 
     assert.equal(resultado.estado, 422);
+});
+
+test('Registra un descuento y calcula IVA sobre el importe neto', async contexto => {
+    const consultas = simular(contexto, {
+        subtotalDb: '46.00',
+        factura: {
+            ...facturaPrueba,
+            descuento: '5.00',
+            subtotal: '46.00',
+            impuestos: '6.90',
+            total: '52.90'
+        }
+    });
+
+    const resultado = await solicitud('', 'POST', {
+        ...datosFactura,
+        detalles: [{ ...datosFactura.detalles[0], descuento: 5 }]
+    });
+
+    assert.equal(resultado.estado, 201);
+    assert.equal(resultado.cuerpo.datos.total, '52.90');
+    const registro = consultas.find(item => item.sql.startsWith('INSERT INTO public.facturas ('));
+    assert.deepEqual(registro.parametros.slice(12), ['46.00', '6.90', '52.90', '5.00']);
+
+    const detalle = consultas.find(item =>
+        item.sql.startsWith('INSERT INTO public.detalles_factura (')
+    );
+    assert.deepEqual(detalle.parametros, [80, 'Consulta de prueba', 2, '25.50', '5.00']);
+
+    const impuesto = consultas.find(item =>
+        item.sql.startsWith('INSERT INTO public.detalles_factura_impuestos')
+    );
+    assert.deepEqual(impuesto.parametros.slice(5), ['46.00', '6.90']);
+    assert.equal(ejecutoConsulta(consultas, 'COMMIT'), true);
+});
+
+test('Rechaza el descuento igual o superior al importe', async contexto => {
+    const consultas = simular(contexto);
+    const resultado = await solicitud('', 'POST', {
+        ...datosFactura,
+        detalles: [{ ...datosFactura.detalles[0], descuento: 51 }]
+    });
+
+    assert.equal(resultado.estado, 422);
+    assert.equal(resultado.cuerpo.codigo, 'DESCUENTO_INVALIDO');
+    assert.equal(ejecutoConsulta(consultas, 'INSERT INTO public.facturas ('), false);
+    assert.equal(ejecutoConsulta(consultas, 'ROLLBACK'), true);
 });

@@ -33,7 +33,7 @@ const identificadorLargo = {
 const campos = (tipo, nombres) =>
     Object.fromEntries(nombres.split(' ').map(nombre => [nombre, tipo]));
 
-const totales = campos(decimal, 'subtotal impuestos total');
+const totales = campos(decimal, 'subtotal descuento impuestos total');
 
 const autorizacion = {
     numeroAutorizacion: textoNulo,
@@ -73,6 +73,7 @@ const detalle = {
     descripcion: texto,
     cantidad: entero,
     precioUnitario: decimal,
+    descuento: decimal,
     subtotal: decimal
 };
 

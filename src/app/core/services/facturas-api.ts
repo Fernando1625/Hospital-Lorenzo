@@ -47,6 +47,7 @@ export interface DetalleFacturaApi {
   descripcion: string;
   cantidad: number;
   precioUnitario: string;
+  descuento?: string;
   subtotal: string;
   impuestos: ImpuestoDetalle[];
 }
@@ -79,6 +80,7 @@ export interface FacturaApi {
   descripcion: string;
 
   subtotal: string;
+  descuento?: string;
   impuestos: string;
   total: string;
 
@@ -118,6 +120,7 @@ export interface DatosFactura {
     descripcion: string;
     cantidad: number;
     precioUnitario: number;
+    descuento?: number;
     impuestoIds: number[];
   }[];
 }

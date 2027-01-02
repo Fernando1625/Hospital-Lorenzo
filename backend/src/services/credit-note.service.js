@@ -29,6 +29,7 @@ import { encolarTarea } from '../repositories/task.repository.js';
 import * as repositorio from '../repositories/credit-note.repository.js';
 
 import { calcularNotaCredito } from '../utils/credit-note-money.js';
+import { convertirACentavos } from '../utils/money.js';
 
 import { generarClaveAcceso } from '../utils/sri-access-key.js';
 
@@ -240,6 +241,7 @@ export const emitirNotaCredito = async (facturaId, datos, usuarioId, sesionId) =
                 subtotal: calculo.subtotal,
                 impuestos: calculo.impuestos,
                 total: calculo.total,
+                descuento: calculo.descuento,
                 claveIdempotencia: datos.claveIdempotencia,
                 huellaSolicitud
             },
@@ -254,10 +256,18 @@ export const emitirNotaCredito = async (facturaId, datos, usuarioId, sesionId) =
                     detalleFacturaId: detalle.detalleFacturaId,
                     descripcion: detalle.descripcion,
                     cantidad: detalle.cantidad,
-                    precioUnitario: detalle.precioUnitario
+                    precioUnitario: detalle.precioUnitario,
+                    descuento: detalle.descuento
                 },
                 cliente
             );
+
+            if (
+                convertirACentavos(registrado.subtotal) !== convertirACentavos(detalle.subtotal) ||
+                convertirACentavos(registrado.descuento) !== convertirACentavos(detalle.descuento)
+            ) {
+                throw new Error('Los importes de la nota de credito no coinciden con PostgreSQL');
+            }
 
             for (const impuesto of detalle.impuestos) {
                 await repositorio.crearImpuestoDetalleNotaCredito(

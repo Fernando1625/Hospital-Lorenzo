@@ -7,6 +7,7 @@ const SELECCION_NOTA_CREDITO = `
         n.motivo,
         n.fecha_emision AS "fechaEmision",
         n.subtotal,
+        n.descuento,
         n.impuestos,
         n.total,
         n.clave_idempotencia AS "claveIdempotencia",
@@ -71,7 +72,8 @@ export const listarDetallesOriginalesParaCredito = async (facturaId, cliente) =>
             d.descripcion,
             d.cantidad,
             d.precio_unitario AS "precioUnitario",
-            d.subtotal,
+            d.descuento,
+            d.subtotal_neto AS subtotal,
 
             COALESCE(
                 (
@@ -179,9 +181,10 @@ export const crearNotaCredito = async (datos, cliente) => {
             impuestos,
             total,
             clave_idempotencia,
-            huella_solicitud
+            huella_solicitud,
+            descuento
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 
         RETURNING
             id,
@@ -190,7 +193,8 @@ export const crearNotaCredito = async (datos, cliente) => {
             fecha_emision AS "fechaEmision",
             subtotal,
             impuestos,
-            total
+            total,
+            descuento
         `,
         [
             datos.facturaId,
@@ -200,7 +204,8 @@ export const crearNotaCredito = async (datos, cliente) => {
             datos.impuestos,
             datos.total,
             datos.claveIdempotencia,
-            datos.huellaSolicitud
+            datos.huellaSolicitud,
+            datos.descuento
         ]
     );
 
@@ -216,9 +221,10 @@ export const crearDetalleNotaCredito = async (datos, cliente) => {
             detalle_factura_id,
             descripcion,
             cantidad,
-            precio_unitario
+            precio_unitario,
+            descuento
         )
-        VALUES ($1, $2, $3, $4, $5, $6)
+        VALUES ($1, $2, $3, $4, $5, $6, $7)
 
         RETURNING
             id,
@@ -227,7 +233,8 @@ export const crearDetalleNotaCredito = async (datos, cliente) => {
             descripcion,
             cantidad,
             precio_unitario AS "precioUnitario",
-            subtotal
+            descuento,
+            subtotal_neto AS subtotal
         `,
         [
             datos.notaCreditoId,
@@ -235,7 +242,8 @@ export const crearDetalleNotaCredito = async (datos, cliente) => {
             datos.detalleFacturaId,
             datos.descripcion,
             datos.cantidad,
-            datos.precioUnitario
+            datos.precioUnitario,
+            datos.descuento
         ]
     );
 
@@ -281,7 +289,8 @@ export const listarDetallesNotaCredito = async (notaCreditoId, cliente = pool) =
             descripcion,
             cantidad,
             precio_unitario AS "precioUnitario",
-            subtotal
+            descuento,
+            subtotal_neto AS subtotal
 
         FROM public.detalles_nota_credito
 

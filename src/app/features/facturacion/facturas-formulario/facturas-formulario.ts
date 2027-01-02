@@ -24,6 +24,7 @@ interface ConceptoEditable {
   descripcion: string;
   cantidad: number | null;
   precioUnitario: number | null;
+  descuento: number | null;
   impuestoId: number | null;
 }
 
@@ -78,6 +79,7 @@ export class FacturaFormulario {
       descripcion: '',
       cantidad: 1,
       precioUnitario: null,
+      descuento: 0,
       impuestoId: null,
     },
   ]);
@@ -207,6 +209,7 @@ export class FacturaFormulario {
         descripcion: '',
         cantidad: 1,
         precioUnitario: null,
+        descuento: 0,
         impuestoId: null,
       },
     ]);
@@ -226,7 +229,7 @@ export class FacturaFormulario {
     );
   }
 
-  private calcularSubtotal(concepto: ConceptoEditable): bigint | null {
+  private calcularBruto(concepto: ConceptoEditable): bigint | null {
     const cantidad = concepto.cantidad;
     const precio = concepto.precioUnitario;
 
@@ -256,6 +259,28 @@ export class FacturaFormulario {
     return subtotal <= this.maximoCentavos ? subtotal : null;
   }
 
+  private calcularDescuento(concepto: ConceptoEditable): bigint | null {
+    const importe = concepto.descuento ?? 0;
+    const partes = /^(0|[1-9]\d{0,11})(?:\.(\d{1,2}))?$/.exec(String(importe));
+
+    if (!Number.isFinite(importe) || !partes) {
+      return null;
+    }
+
+    const centavos = BigInt(partes[1]) * 100n + BigInt((partes[2] ?? '').padEnd(2, '0'));
+
+    return centavos <= this.maximoCentavos ? centavos : null;
+  }
+
+  private calcularSubtotal(concepto: ConceptoEditable): bigint | null {
+    const bruto = this.calcularBruto(concepto);
+    const descuento = this.calcularDescuento(concepto);
+
+    return bruto !== null && descuento !== null && descuento < bruto
+      ? bruto - descuento
+      : null;
+  }
+
   private calcularIva(concepto: ConceptoEditable, subtotal: bigint): bigint | null {
     const impuesto = this.impuestos().find((registro) => registro.id === concepto.impuestoId);
 
@@ -282,6 +307,7 @@ export class FacturaFormulario {
 
   readonly totales = computed(() => {
     let subtotal = 0n;
+    let descuentos = 0n;
     let impuestos = 0n;
     let valido = true;
     let importesCompletos = true;
@@ -300,6 +326,7 @@ export class FacturaFormulario {
       }
 
       subtotal += base;
+      descuentos += this.calcularDescuento(concepto) ?? 0n;
 
       const iva = this.calcularIva(concepto, base);
 
@@ -313,9 +340,12 @@ export class FacturaFormulario {
 
     const total = subtotal + impuestos;
 
-    const dentroLimite = total > 0n && total <= this.maximoCentavos;
+    const dentroLimite =
+      total > 0n && total <= this.maximoCentavos && subtotal + descuentos <= this.maximoCentavos;
 
     return {
+      bruto: Number(subtotal + descuentos) / 100,
+      descuento: Number(descuentos) / 100,
       subtotal: Number(subtotal) / 100,
       impuestos: Number(impuestos) / 100,
       total: Number(total) / 100,
@@ -355,7 +385,7 @@ export class FacturaFormulario {
     }
 
     if (!this.totales().valido) {
-      this.mensajeError.set('Complete los conceptos, cantidades, precios e impuestos válidos.');
+      this.mensajeError.set('Complete los conceptos, cantidades, precios, descuentos e impuestos válidos. El descuento debe ser menor que el importe del concepto.');
 
       return;
     }
@@ -368,6 +398,7 @@ export class FacturaFormulario {
         descripcion: concepto.descripcion.trim(),
         cantidad: concepto.cantidad!,
         precioUnitario: concepto.precioUnitario!,
+        descuento: concepto.descuento ?? 0,
         impuestoIds: [concepto.impuestoId!],
       })),
     };
