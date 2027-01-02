@@ -40,6 +40,12 @@ export class Auth {
       .pipe(map((respuesta) => respuesta.datos));
   }
 
+  cambiarContrasena(contrasenaActual: string, nuevaContrasena: string): Observable<void> {
+    return this.http
+      .post(`${API_URL}/auth/change-password`, { contrasenaActual, nuevaContrasena })
+      .pipe(map(() => undefined));
+  }
+
   cerrarSesion(): Observable<void> {
     return this.http.post(`${API_URL}/auth/logout`, {}).pipe(map(() => undefined));
   }

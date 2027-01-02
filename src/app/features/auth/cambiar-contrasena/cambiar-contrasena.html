@@ -1,0 +1,44 @@
+<section class="cuenta">
+  <h1>Cambiar contraseña</h1>
+  <p>Protege tu cuenta estableciendo una contraseña que solo tú conozcas.</p>
+
+  <form [formGroup]="formulario" (ngSubmit)="guardar()">
+    <fieldset [disabled]="procesando()">
+      <div class="campo">
+        <label for="actual">Contraseña actual</label>
+        <input id="actual" type="password" formControlName="contrasenaActual"
+          autocomplete="current-password" required />
+      </div>
+
+      <div class="campo">
+        <label for="nueva">Nueva contraseña</label>
+        <input id="nueva" type="password" formControlName="nuevaContrasena"
+          autocomplete="new-password" aria-describedby="reglas-contrasena" required />
+        <small id="reglas-contrasena">
+          Mínimo 15 caracteres y máximo 72 bytes. Puedes usar una frase larga.
+        </small>
+      </div>
+
+      <div class="campo">
+        <label for="confirmar">Confirmar nueva contraseña</label>
+        <input id="confirmar" type="password" formControlName="confirmarContrasena"
+          autocomplete="new-password" required />
+      </div>
+    </fieldset>
+
+    <p class="aviso">Al guardar, se cerrarán todas tus sesiones. Deberás iniciar sesión nuevamente.</p>
+
+    @if (mensajeError()) {
+      <p class="error" role="alert">{{ mensajeError() }}</p>
+    }
+
+    <div class="acciones">
+      <button type="submit" [disabled]="procesando()">
+        {{ procesando() ? 'Actualizando...' : 'Guardar nueva contraseña' }}
+      </button>
+      @if (!procesando()) {
+        <a routerLink="/dashboard">Cancelar</a>
+      }
+    </div>
+  </form>
+</section>

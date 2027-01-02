@@ -59,6 +59,10 @@
       </div>
     }
 
+    @if (usuarioActual()) {
+      <a class="btn-cuenta" routerLink="/cuenta">Cambiar contraseña</a>
+    }
+
     <button type="button" class="btn-salir" [disabled]="cerrando()" (click)="cerrarSesion()">
       {{ cerrando() ? 'Cerrando sesión...' : 'Cerrar sesión' }}
     </button>

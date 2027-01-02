@@ -167,3 +167,36 @@
     font-size: 12px;
   }
 }
+
+
+.btn-cuenta {
+  color: #1763ac;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  padding: 10px 4px;
+  white-space: nowrap;
+}
+
+.btn-cuenta:hover {
+  text-decoration: underline;
+}
+
+.btn-cuenta:focus-visible {
+  outline: 3px solid #f59e0b;
+  outline-offset: 3px;
+}
+
+@media (max-width: 600px) {
+  .navbar-usuario {
+    flex-wrap: wrap;
+  }
+
+  .usuario-datos {
+    flex: 1 1 calc(100% - 60px);
+  }
+
+  .btn-cuenta {
+    margin-left: 0;
+  }
+}

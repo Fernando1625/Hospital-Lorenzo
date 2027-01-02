@@ -28,7 +28,7 @@ import { mensajeErrorApi } from '../../../core/config/api';
 export class Login {
     private readonly fb = inject(FormBuilder);
     private readonly router = inject(Router);
-    private readonly sesionService = inject(SesionService);
+    protected readonly sesionService = inject(SesionService);
     private readonly destroyRef = inject(DestroyRef);
 
     readonly mostrarContrasena = signal(false);

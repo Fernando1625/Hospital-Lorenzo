@@ -6,7 +6,7 @@ import {
     signal
 } from '@angular/core';
 
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 
 import { SesionService } from '../../core/services/sesion';
@@ -14,7 +14,7 @@ import { SesionService } from '../../core/services/sesion';
 @Component({
     selector: 'app-navbar',
     standalone: true,
-    imports: [],
+    imports: [RouterLink],
     templateUrl: './navbar.html',
     styleUrl: './navbar.css'
 })

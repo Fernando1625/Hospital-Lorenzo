@@ -24,6 +24,12 @@
 
         <p class="mensaje-bienvenida">Ingrese sus credenciales para continuar.</p>
 
+        @if (sesionService.avisoCambioContrasena()) {
+          <div class="mensaje-exito" role="status">
+            Contraseña actualizada. Inicie sesión con su nueva contraseña.
+          </div>
+        }
+
         <form [formGroup]="formulario" (ngSubmit)="iniciarSesion()">
           <!-- Nombre de usuario -->
           <div class="campo">
@@ -86,6 +92,18 @@
             {{ cargando() ? 'Iniciando sesión...' : 'Iniciar sesión' }}
           </button>
         </form>
+
+        <details class="recuperacion">
+          <summary>¿Olvidaste tu contraseña?</summary>
+          <h3>Recuperar el acceso</h3>
+          <ol>
+            <li>Contacta al administrador del sistema por el canal institucional habitual.</li>
+            <li>El administrador verificará tu identidad y restablecerá tu contraseña.</li>
+            <li>Recibe la contraseña provisional por un medio privado e inicia sesión.</li>
+            <li>Selecciona «Cambiar contraseña» y establece una nueva que solo tú conozcas.</li>
+          </ol>
+          <p>No compartas tu contraseña actual. El sistema no envía códigos ni contraseñas por correo.</p>
+        </details>
       </div>
     </div>
   </div>

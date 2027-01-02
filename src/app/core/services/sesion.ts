@@ -18,6 +18,7 @@ export class SesionService {
   private version = 0;
 
   readonly avisoCierre = signal('');
+  readonly avisoCambioContrasena = signal(false);
 
   readonly usuarioActual = computed<Usuario | null>(() => this.datosSesion()?.usuario ?? null);
 
@@ -39,6 +40,7 @@ export class SesionService {
     this.datosSesion.set(null);
     this.renovacion = null;
     this.avisoCierre.set('');
+    this.avisoCambioContrasena.set(false);
 
     return this.auth.iniciarSesion(identificador, contrasena).pipe(
       map((datos) => {
@@ -134,6 +136,12 @@ export class SesionService {
         }
       }),
     );
+  }
+
+  confirmarCambioContrasena(): void {
+    this.avisoCierre.set('');
+    this.avisoCambioContrasena.set(true);
+    this.cerrarSesion();
   }
 
   cerrarSesion(): void {
