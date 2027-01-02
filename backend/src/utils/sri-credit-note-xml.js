@@ -81,7 +81,6 @@ export const extraerFacturaOriginal = comprobante => {
     }
 
     if (
-        convertirACentavos(valor(informacion, 'totalDescuento') || '0.00') !== 0n ||
         convertirACentavos(valor(informacion, 'propina') || '0.00') !== 0n ||
         raiz.getElementsByTagName('valorDevolucionIva').length > 0
     ) {
@@ -100,10 +99,15 @@ export const extraerFacturaOriginal = comprobante => {
         descripcion: valor(detalle, 'descripcion'),
         cantidad: Number(valor(detalle, 'cantidad')),
         precioUnitario: valor(detalle, 'precioUnitario'),
+        descuento: valor(detalle, 'descuento') || '0.00',
         subtotal: valor(detalle, 'precioTotalSinImpuesto')
     }));
 
-    if (!detalles.length) {
+    if (
+        !detalles.length ||
+        detalles.reduce((total, detalle) => total + convertirACentavos(detalle.descuento), 0n) !==
+            convertirACentavos(valor(informacion, 'totalDescuento') || '0.00')
+    ) {
         throw errorXml();
     }
 
@@ -155,6 +159,7 @@ export const vincularCodigosOriginales = (detalles, detallesOriginales, facturaO
             Number(detalle.cantidad) !== xml.cantidad ||
             convertirACentavos(detalle.precioUnitario) !== convertirACentavos(xml.precioUnitario) ||
             convertirACentavos(detalle.subtotal) !== convertirACentavos(xml.subtotal) ||
+            convertirACentavos(detalle.descuento ?? 0) !== convertirACentavos(xml.descuento ?? 0) ||
             !xml.codigoPrincipal
         ) {
             throw errorXml();
@@ -221,7 +226,7 @@ export const generarXmlNotaCredito = ({ nota, emisor, original, comprobante, det
                 etiqueta('descripcion', detalle.descripcion) +
                 etiqueta('cantidad', detalle.cantidad) +
                 etiqueta('precioUnitario', detalle.precioUnitario) +
-                etiqueta('descuento', '0.00') +
+                etiqueta('descuento', detalle.descuento ?? '0.00') +
                 etiqueta('precioTotalSinImpuesto', detalle.subtotal) +
                 '<impuestos>' +
                 detalle.impuestos

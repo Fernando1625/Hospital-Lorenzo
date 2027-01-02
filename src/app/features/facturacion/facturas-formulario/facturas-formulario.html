@@ -221,8 +221,9 @@
                 <th scope="col">Descripción</th>
                 <th scope="col">Cantidad</th>
                 <th scope="col">Precio unitario</th>
+                <th scope="col">Descuento ($)</th>
                 <th scope="col">IVA</th>
-                <th scope="col">Subtotal</th>
+                <th scope="col">Subtotal neto</th>
                 <th scope="col">Acciones</th>
               </tr>
             </thead>
@@ -283,6 +284,21 @@
                   </td>
 
                   <td>
+                    <input
+                      type="number"
+                      class="input-precio"
+                      [name]="'descuento-' + concepto.id"
+                      [attr.aria-label]="'Descuento del concepto ' + concepto.id + ' en dólares'"
+                      [ngModel]="concepto.descuento"
+                      (ngModelChange)="actualizarConcepto(concepto.id, { descuento: $event })"
+                      min="0"
+                      max="999999999999.99"
+                      step="0.01"
+                      placeholder="0.00"
+                    />
+                  </td>
+
+                  <td>
                     <select
                       [name]="'impuesto-' + concepto.id"
                       [ngModel]="concepto.impuestoId"
@@ -330,7 +346,17 @@
 
         <div class="resumen">
           <div>
-            <span>Subtotal</span>
+            <span>Subtotal sin descuentos</span>
+            <strong>$ {{ totales().bruto | number: '1.2-2' }}</strong>
+          </div>
+
+          <div>
+            <span>Descuento total</span>
+            <strong>− $ {{ totales().descuento | number: '1.2-2' }}</strong>
+          </div>
+
+          <div>
+            <span>Subtotal neto</span>
 
             <strong>
               $
@@ -367,13 +393,14 @@
 
         @if (!totales().importesCompletos) {
           <p class="nota">
-            Complete las cantidades, precios y seleccione el IVA correspondiente para calcular el
-            total.
+            Complete las cantidades, precios, descuentos válidos y el IVA. Cada descuento debe ser
+            menor que el importe del concepto.
           </p>
         }
 
         <p class="nota">
-          El servidor verificará los impuestos y establecerá el importe definitivo.
+          El descuento corresponde al importe total del concepto, no a cada unidad. Los impuestos se
+          calculan sobre el subtotal neto y el servidor establece el importe definitivo.
         </p>
       </div>
 

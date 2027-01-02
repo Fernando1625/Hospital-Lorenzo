@@ -67,6 +67,8 @@ const detallesInvalidos = [
     ['precio negativo', { precioUnitario: -10 }],
     ['precio gratuito', { precioUnitario: 0 }],
     ['precio con precision incorrecta', { precioUnitario: 10.123 }],
+    ['descuento negativo', { descuento: -1 }],
+    ['descuento con precision incorrecta', { descuento: 1.123 }],
     ['impuestos duplicados', { impuestoIds: [1, 1] }],
     ['impuestos sin especificar', { impuestoIds: [] }],
     ['identificador de impuesto incorrecto', { impuestoIds: [0] }]
@@ -229,4 +231,15 @@ test('Rechaza anulaciones sin justificacion suficiente', () => {
         }).success,
         false
     );
+});
+
+test('Admite descuento opcional y mantiene cero para solicitudes anteriores', () => {
+    const anterior = esquemaCrearFactura.parse(facturaValida);
+    assert.equal(anterior.detalles[0].descuento, 0);
+
+    const nuevo = esquemaCrearFactura.parse({
+        ...facturaValida,
+        detalles: [{ ...detalleValido, descuento: 5.25 }]
+    });
+    assert.equal(nuevo.detalles[0].descuento, 5.25);
 });

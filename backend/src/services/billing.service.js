@@ -10,7 +10,7 @@ import {
     convertirACentavos,
     formatearCentavos,
     sumarCentavos,
-    calcularSubtotalDetalle,
+    calcularDetalleConDescuento,
     calcularImpuesto
 } from '../utils/money.js';
 
@@ -105,10 +105,15 @@ const calcularFactura = (detalles, catalogo) => {
     const impuestosPorId = new Map(catalogo.map(impuesto => [impuesto.id, impuesto]));
 
     let subtotalGeneral = 0n;
+    let descuentosGenerales = 0n;
     let impuestosGenerales = 0n;
 
     const detallesCalculados = detalles.map(detalle => {
-        const subtotal = calcularSubtotalDetalle(detalle.cantidad, detalle.precioUnitario);
+        const { subtotal, descuento } = calcularDetalleConDescuento(
+            detalle.cantidad,
+            detalle.precioUnitario,
+            detalle.descuento ?? 0
+        );
 
         if (detalle.impuestoIds.length !== 1) {
             throw new AppError(
@@ -139,6 +144,7 @@ const calcularFactura = (detalles, catalogo) => {
         const valor = calcularImpuesto(subtotal, impuesto.tarifa);
 
         subtotalGeneral = sumarCentavos(subtotalGeneral, subtotal);
+        descuentosGenerales = sumarCentavos(descuentosGenerales, descuento);
 
         impuestosGenerales = sumarCentavos(impuestosGenerales, valor);
 
@@ -148,6 +154,7 @@ const calcularFactura = (detalles, catalogo) => {
 
             precioUnitario: formatearCentavos(convertirACentavos(detalle.precioUnitario)),
 
+            descuento: formatearCentavos(descuento),
             subtotal: formatearCentavos(subtotal),
 
             impuestos: [
@@ -163,10 +170,12 @@ const calcularFactura = (detalles, catalogo) => {
         };
     });
 
+    sumarCentavos(subtotalGeneral, descuentosGenerales);
     const total = sumarCentavos(subtotalGeneral, impuestosGenerales);
 
     return {
         detalles: detallesCalculados,
+        descuento: formatearCentavos(descuentosGenerales),
         subtotal: formatearCentavos(subtotalGeneral),
         impuestos: formatearCentavos(impuestosGenerales),
         total: formatearCentavos(total)
@@ -314,7 +323,8 @@ export const registrarFactura = async (datos, usuarioId, sesionId) => {
                 descripcion,
                 subtotal: calculos.subtotal,
                 impuestos: calculos.impuestos,
-                total: calculos.total
+                total: calculos.total,
+                descuento: calculos.descuento
             },
             cliente
         );

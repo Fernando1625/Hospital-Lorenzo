@@ -84,6 +84,7 @@ export interface NotaCreditoApi {
   motivo: string;
   fechaEmision: string;
   subtotal: string;
+  descuento?: string;
   impuestos: string;
   total: string;
   claveIdempotencia: string;
@@ -100,6 +101,7 @@ export interface NotaCreditoApi {
     descripcion: string;
     cantidad: number;
     precioUnitario: string;
+    descuento?: string;
     subtotal: string;
   }[];
 }

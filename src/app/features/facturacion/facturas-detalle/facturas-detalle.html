@@ -130,7 +130,8 @@
               <th scope="col">Descripción</th>
               <th scope="col">Cantidad</th>
               <th scope="col">Precio unitario</th>
-              <th scope="col">Subtotal</th>
+              <th scope="col">Descuento</th>
+              <th scope="col">Subtotal neto</th>
               <th scope="col">IVA</th>
             </tr>
           </thead>
@@ -142,6 +143,8 @@
                 <td>{{ detalle.cantidad }}</td>
 
                 <td>$ {{ detalle.precioUnitario | number: '1.2-2' }}</td>
+
+                <td>$ {{ (detalle.descuento ?? 0) | number: '1.2-2' }}</td>
 
                 <td class="monto">$ {{ detalle.subtotal | number: '1.2-2' }}</td>
 
@@ -156,7 +159,7 @@
               </tr>
             } @empty {
               <tr>
-                <td colspan="5">No hay conceptos disponibles.</td>
+                <td colspan="6">No hay conceptos disponibles.</td>
               </tr>
             }
           </tbody>
@@ -169,7 +172,17 @@
 
       <div class="resumen">
         <div>
-          <span>Subtotal</span>
+          <span>Subtotal sin descuentos</span>
+          <strong>$ {{ subtotalSinDescuento(f) | number: '1.2-2' }}</strong>
+        </div>
+
+        <div>
+          <span>Descuento total</span>
+          <strong>− $ {{ (f.descuento ?? 0) | number: '1.2-2' }}</strong>
+        </div>
+
+        <div>
+          <span>Subtotal neto</span>
           <strong>$ {{ f.subtotal | number: '1.2-2' }}</strong>
         </div>
 

@@ -81,3 +81,22 @@ export const calcularImpuesto = (baseCentavos, tarifa) => {
 
     return validarCentavos(impuesto);
 };
+
+export const calcularDetalleConDescuento = (cantidad, precioUnitario, descuento = 0) => {
+    const bruto = calcularSubtotalDetalle(cantidad, precioUnitario);
+    const montoDescuento = convertirACentavos(descuento);
+
+    if (montoDescuento >= bruto) {
+        throw new AppError(
+            'El descuento debe ser inferior al importe del concepto',
+            422,
+            'DESCUENTO_INVALIDO'
+        );
+    }
+
+    return {
+        bruto,
+        descuento: montoDescuento,
+        subtotal: bruto - montoDescuento
+    };
+};
