@@ -59,6 +59,7 @@ export interface ControlComprobante {
 export interface DatosEmision {
   formaPagoSri: FormaPagoSri;
   plazoDias: number;
+  autorizarCorreoPruebas?: boolean;
 
   detalles: {
     detalleId: number;

@@ -2,7 +2,7 @@ import nodemailer from 'nodemailer';
 import { createHash } from 'node:crypto';
 
 import { AppError } from '../errors/app.error.js';
-import { destinatarioPruebasPermitido } from '../config/mail.config.js';
+import { resolverDestinatarioAutorizadoPruebas } from './sri-mail-authorization.js';
 
 export const generarIdentificadorMensaje = (claveAcceso, remitente) => {
     const dominio = remitente.split('@')[1];
@@ -16,7 +16,13 @@ export const generarIdentificadorMensaje = (claveAcceso, remitente) => {
 
 export const enviarCorreoComprobante = async (datos, configuracion) => {
     if (
-        !destinatarioPruebasPermitido(datos.destinatario, configuracion) ||
+        datos.ambiente !== 1 ||
+        typeof datos.destinatario !== 'string' ||
+        !datos.destinatario ||
+        resolverDestinatarioAutorizadoPruebas(
+            datos.destinatario,
+            datos.correoAutorizadoPruebas
+        ) !== datos.destinatario ||
         !/^\d{49}$/.test(datos.claveAcceso) ||
         typeof datos.xmlAutorizado !== 'string' ||
         !datos.xmlAutorizado.trim() ||

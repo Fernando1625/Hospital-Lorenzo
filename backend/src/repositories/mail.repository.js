@@ -108,16 +108,58 @@ export const marcarEnvioCorreoAgotado = async (comprobanteId, cliente) => {
     );
 };
 
+export const registrarAutorizacionCorreoPruebas = async (datos, cliente) => {
+    await cliente.query(
+        `
+        INSERT INTO public.autorizaciones_correo_pruebas (
+            factura_id,
+            comprobante_id,
+            usuario_id,
+            destinatario
+        )
+        VALUES ($1, $2, $3, $4);
+        `,
+        [datos.facturaId, datos.comprobanteId, datos.usuarioId, datos.destinatario]
+    );
+};
+
+export const cancelarEnvioCorreoSinAutorizacion = async (id, cliente) => {
+    const resultado = await cliente.query(
+        `
+        UPDATE public.envios_correo
+        SET estado = 'FALLIDO',
+            ultimo_error = 'SMTP_DESTINATARIO_NO_AUTORIZADO',
+            fecha_envio = NULL,
+            proximo_intento = NULL
+        WHERE id = $1
+          AND estado = 'PENDIENTE'
+        RETURNING id;
+        `,
+        [id]
+    );
+
+    return resultado.rows[0] ?? null;
+};
+
 export const buscarCompradorCorreoComprobante = async (comprobanteId, cliente) => {
     const resultado = await cliente.query(
         `
         SELECT
-            f.comprador_correo AS "compradorCorreo"
+            f.comprador_correo AS "compradorCorreo",
+            CASE WHEN original.id IS NOT NULL THEN a.destinatario END AS "correoAutorizadoPruebas"
         FROM public.comprobantes_electronicos c
         LEFT JOIN public.notas_credito nc
             ON nc.id = c.nota_credito_id
         INNER JOIN public.facturas f
             ON f.id = COALESCE(c.factura_id, nc.factura_id)
+        LEFT JOIN public.autorizaciones_correo_pruebas a
+            ON a.factura_id = f.id
+           AND a.ambiente = 1
+        LEFT JOIN public.comprobantes_electronicos original
+            ON original.id = a.comprobante_id
+           AND original.factura_id = f.id
+           AND original.tipo_comprobante = '01'
+           AND original.ambiente = 1
         WHERE c.id = $1
           AND c.ambiente = 1;
         `,

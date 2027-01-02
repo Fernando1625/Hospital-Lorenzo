@@ -115,6 +115,27 @@
           </div>
         }
 
+        <div class="campo-pago">
+          @if (f.compradorCorreo?.trim()) {
+            <p>Correo del comprador: <strong>{{ f.compradorCorreo }}</strong></p>
+            <label for="autorizarCorreoPruebas">
+              <input
+                id="autorizarCorreoPruebas"
+                name="autorizarCorreoPruebas"
+                type="checkbox"
+                [(ngModel)]="autorizarCorreoPruebas"
+                [disabled]="guardando()"
+                style="width: auto; min-width: 0"
+              />
+              Confirmo que el comprador ha autorizado recibir en este correo la factura y sus
+              notas de crédito relacionadas, exclusivamente en el ambiente de pruebas.
+            </label>
+            <p class="nota">Si no marca esta opción, podrá descargar los documentos, pero no se enviarán por correo.</p>
+          } @else {
+            <p class="nota">El comprador no tiene un correo registrado. El comprobante se emitirá sin envío por correo.</p>
+          }
+        </div>
+
         <button type="submit" class="btn-registrar-pago" [disabled]="guardando()">
           Emitir comprobante en pruebas
         </button>
@@ -316,7 +337,7 @@
 
           <div>
             <span>Estado del correo</span>
-            <strong>{{ c.correo?.estado ?? 'Sin envío registrado' }}</strong>
+            <strong>{{ estadoCorreo() }}</strong>
           </div>
         </div>
 

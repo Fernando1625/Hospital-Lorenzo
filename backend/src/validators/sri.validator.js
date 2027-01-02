@@ -14,6 +14,7 @@ export const esquemaEmitirFactura = z.strictObject({
     formaPagoSri: z.enum(['01', '16', '19', '20']),
 
     plazoDias: z.number().int().min(0).max(3650).default(0),
+    autorizarCorreoPruebas: z.boolean().default(false),
 
     detalles: z
         .array(esquemaCodigoDetalle)
