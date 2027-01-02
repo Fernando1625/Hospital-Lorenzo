@@ -39,6 +39,111 @@
 
     <div class="tarjeta">
       <div class="titulo-seccion">
+        <h2>Antecedentes médicos y alergias</h2>
+
+        @if (puedeRegistrar() && antecedentesListos() && !editandoAntecedentes()) {
+          <button type="button" class="btn-nueva-atencion" (click)="editarAntecedentes()">
+            {{ antecedentesActuales() ? 'Actualizar antecedentes' : 'Registrar antecedentes' }}
+          </button>
+        }
+      </div>
+
+      @if (avisoAntecedentes()) {
+        <p class="aviso-antecedentes" role="status">{{ avisoAntecedentes() }}</p>
+      }
+
+      @if (antecedentesCargando()) {
+        <p role="status">Consultando antecedentes clínicos...</p>
+      } @else if (!antecedentesListos()) {
+        <p role="alert">{{ errorAntecedentes() }}</p>
+        <button type="button" class="btn-volver" (click)="cargarAntecedentes()">
+          Volver a consultar
+        </button>
+      } @else if (editandoAntecedentes()) {
+        <form class="formulario-antecedentes" (ngSubmit)="guardarAntecedentes()">
+          <p class="ayuda-antecedentes">
+            Escriba la información clínica verificada. Un campo vacío significa que la información
+            no está registrada, no que el paciente carezca de antecedentes o alergias.
+          </p>
+
+          <fieldset [disabled]="guardandoAntecedentes()">
+            <div class="datos-antecedentes">
+              <div>
+                <label for="antecedentes">Antecedentes médicos</label>
+                <textarea
+                  id="antecedentes"
+                  name="antecedentes"
+                  rows="4"
+                  maxlength="2000"
+                  [(ngModel)]="antecedentesTexto"
+                ></textarea>
+              </div>
+              <div>
+                <label for="alergias">Alergias</label>
+                <textarea
+                  id="alergias"
+                  name="alergias"
+                  rows="4"
+                  maxlength="2000"
+                  [(ngModel)]="alergiasTexto"
+                ></textarea>
+              </div>
+            </div>
+            <label for="motivoCambio">Motivo del registro o actualización *</label>
+            <textarea
+              id="motivoCambio"
+              name="motivoCambio"
+              rows="2"
+              maxlength="500"
+              minlength="5"
+              required
+              [(ngModel)]="motivoCambio"
+            ></textarea>
+
+            @if (errorAntecedentes()) {
+              <p class="error-antecedentes" role="alert">{{ errorAntecedentes() }}</p>
+            }
+
+            <div class="acciones-antecedentes">
+              <button type="button" class="btn-volver" (click)="cancelarAntecedentes()">
+                {{ conflictoAntecedentes() ? 'Cancelar y consultar versión vigente' : 'Cancelar' }}
+              </button>
+              <button
+                type="submit"
+                class="btn-nueva-atencion"
+                [disabled]="guardandoAntecedentes() || conflictoAntecedentes()"
+              >
+                {{ guardandoAntecedentes() ? 'Guardando...' : 'Guardar antecedentes' }}
+              </button>
+            </div>
+          </fieldset>
+        </form>
+      } @else {
+        <div class="datos-antecedentes">
+          <div>
+            <h3>Antecedentes médicos</h3>
+            <p class="texto-clinico">{{ antecedentesActuales()?.antecedentes ?? 'No registrados' }}</p>
+          </div>
+          <div>
+            <h3>Alergias</h3>
+            <p class="texto-clinico">{{ antecedentesActuales()?.alergias ?? 'No registradas' }}</p>
+          </div>
+        </div>
+        @if (antecedentesActuales(); as actual) {
+          <div class="detalle-actualizacion">
+            <p>
+              <strong>Última actualización:</strong>
+              {{ actual.fechaRegistro | date: 'dd/MM/yyyy HH:mm' : '-0500' }}
+              — {{ actual.medicoNombre }}
+            </p>
+            <p><strong>Motivo:</strong> {{ actual.motivo }}</p>
+          </div>
+        }
+      }
+    </div>
+
+    <div class="tarjeta">
+      <div class="titulo-seccion">
         <h2>Atenciones registradas</h2>
 
         @if (puedeRegistrar()) {
@@ -98,7 +203,7 @@
           <button
             type="button"
             class="btn-volver"
-            [disabled]="pagina <= 1"
+            [disabled]="pagina <= 1 || editandoAntecedentes() || antecedentesCargando()"
             (click)="cambiarPagina(pagina - 1)"
           >
             Anterior
@@ -109,7 +214,7 @@
           <button
             type="button"
             class="btn-volver"
-            [disabled]="pagina >= totalPaginas()"
+            [disabled]="pagina >= totalPaginas() || editandoAntecedentes() || antecedentesCargando()"
             (click)="cambiarPagina(pagina + 1)"
           >
             Siguiente

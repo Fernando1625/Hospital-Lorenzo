@@ -302,3 +302,42 @@ export const registrarAuditoriaClinica = async (
         [usuarioId, accion, entidad, entidadId]
     );
 };
+
+export const buscarAntecedentesActuales = async (pacienteId, cliente) => {
+    const resultado = await cliente.query(
+        `
+        SELECT
+            ac.id,
+            ac.paciente_id AS "pacienteId",
+            ac.medico_id AS "medicoId",
+            ac.usuario_id AS "usuarioId",
+            CONCAT_WS(' ', m.nombres, m.apellidos) AS "medicoNombre",
+            ac.antecedentes,
+            ac.alergias,
+            ac.motivo,
+            ac.fecha_registro AS "fechaRegistro"
+        FROM public.antecedentes_clinicos ac
+        INNER JOIN public.medicos m ON m.id = ac.medico_id
+        WHERE ac.paciente_id = $1
+        ORDER BY ac.id DESC
+        LIMIT 1;
+        `,
+        [pacienteId]
+    );
+
+    return resultado.rows[0] ?? null;
+};
+
+export const crearVersionAntecedentes = async (pacienteId, medicoId, usuarioId, datos, cliente) => {
+    await cliente.query(
+        `
+        INSERT INTO public.antecedentes_clinicos (
+            paciente_id, medico_id, usuario_id, antecedentes, alergias, motivo
+        )
+        VALUES ($1, $2, $3, $4, $5, $6);
+        `,
+        [pacienteId, medicoId, usuarioId, datos.antecedentes, datos.alergias, datos.motivo]
+    );
+
+    return buscarAntecedentesActuales(pacienteId, cliente);
+};

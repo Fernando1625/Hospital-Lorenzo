@@ -158,11 +158,13 @@ const simular = (contexto, opciones = {}) => {
         rectificaciones = [],
         duplicada = false,
         finalizar = true,
-        sesionActiva = true
+        sesionActiva = true,
+        antecedentes = null
     } = opciones;
 
     const usuario = crearUsuarioSimulado(rol);
     const consultas = [];
+    let antecedentesVigentes = antecedentes;
 
     const fila = valor => ({
         rows: valor ? [valor] : []
@@ -261,6 +263,26 @@ const simular = (contexto, opciones = {}) => {
                     motivo: parametros[2],
                     datosRectificados: JSON.parse(parametros[3])
                 });
+            }
+
+            if (consulta.startsWith('SELECT ac.id,')) {
+                return fila(antecedentesVigentes);
+            }
+
+            if (consulta.startsWith('INSERT INTO public.antecedentes_clinicos')) {
+                antecedentesVigentes = {
+                    id: (antecedentesVigentes?.id ?? 0) + 1,
+                    pacienteId: parametros[0],
+                    medicoId: parametros[1],
+                    usuarioId: parametros[2],
+                    antecedentes: parametros[3],
+                    alergias: parametros[4],
+                    motivo: parametros[5],
+                    medicoNombre: 'Medico Prueba',
+                    fechaRegistro: '2027-01-04T13:00:00.000Z'
+                };
+
+                return { rows: [] };
             }
 
             if (consulta.startsWith('INSERT INTO public.auditoria')) {
@@ -583,6 +605,122 @@ test('Rechaza rectificaciones con informacion invalida', async contexto => {
         }
     });
 
+    assert.equal(resultado.estado, 422);
+    assert.equal(ejecutoConsulta(consultas, 'BEGIN'), false);
+});
+
+const rutaAntecedentes = '/pacientes/60/antecedentes';
+
+const datosAntecedentes = {
+    versionActual: null,
+    antecedentes: 'Antecedente ficticio',
+    alergias: null,
+    motivo: 'Registro de demostracion'
+};
+
+const antecedentesPrueba = {
+    id: 5,
+    pacienteId: 60,
+    medicoId: 50,
+    usuarioId: 1,
+    antecedentes: 'Antecedente previo ficticio',
+    alergias: null,
+    motivo: 'Registro inicial',
+    medicoNombre: 'Medico Prueba',
+    fechaRegistro: '2027-01-04T13:00:00.000Z'
+};
+
+test('Antecedentes requieren autenticacion', async contexto => {
+    simular(contexto);
+    const resultado = await solicitud(rutaAntecedentes, 'GET', undefined, false);
+    assert.equal(resultado.estado, 401);
+});
+
+for (const rol of ['Recepción', 'Facturación']) {
+    test(`${rol} no puede consultar ni modificar antecedentes`, async contexto => {
+        const consultas = simular(contexto, { rol });
+        assert.equal((await solicitud(rutaAntecedentes)).estado, 403);
+        assert.equal((await solicitud(rutaAntecedentes, 'PUT', datosAntecedentes)).estado, 403);
+        assert.equal(ejecutoConsulta(consultas, 'BEGIN'), false);
+    });
+}
+
+test('Administrador consulta pero no actualiza antecedentes', async contexto => {
+    const consultas = simular(contexto, { rol: 'Administrador', antecedentes: antecedentesPrueba });
+    const consulta = await solicitud(rutaAntecedentes);
+    assert.equal(consulta.estado, 200);
+    assert.equal(consulta.cuerpo.datos.actual.id, 5);
+    assert.equal(consulta.headers.get('cache-control'), 'no-store');
+    assert.equal((await solicitud(rutaAntecedentes, 'PUT', datosAntecedentes)).estado, 403);
+    assert.equal(ejecutoConsulta(consultas, 'INSERT INTO public.antecedentes_clinicos'), false);
+});
+
+test('Paciente sin antecedentes devuelve null y no una ausencia clinica afirmada', async contexto => {
+    simular(contexto);
+    const resultado = await solicitud(rutaAntecedentes);
+    assert.equal(resultado.estado, 200);
+    assert.equal(resultado.cuerpo.datos.actual, null);
+});
+
+test('Medico no puede acceder a un paciente sin relacion autorizada', async contexto => {
+    const consultas = simular(contexto, { paciente: null });
+    assert.equal((await solicitud(rutaAntecedentes)).estado, 404);
+    assert.equal((await solicitud(rutaAntecedentes, 'PUT', datosAntecedentes)).estado, 404);
+    assert.equal(ejecutoConsulta(consultas, 'INSERT INTO public.antecedentes_clinicos'), false);
+});
+
+test('Medico registra antecedentes sin crear ni modificar atenciones o citas', async contexto => {
+    const consultas = simular(contexto);
+    const resultado = await solicitud(rutaAntecedentes, 'PUT', datosAntecedentes);
+    assert.equal(resultado.estado, 200);
+    const actual = resultado.cuerpo.datos.actual;
+    assert.equal(actual.antecedentes, datosAntecedentes.antecedentes);
+    assert.equal(actual.usuarioId, 1);
+    assert.equal(actual.medicoId, 50);
+    assert.equal(ejecutoConsulta(consultas, 'INSERT INTO public.antecedentes_clinicos'), true);
+    assert.equal(ejecutoConsulta(consultas, 'INSERT INTO public.atenciones'), false);
+    assert.equal(ejecutoConsulta(consultas, 'UPDATE public.citas'), false);
+    assert.ok(consultas.some(item => item.parametros.includes('ACTUALIZAR_ANTECEDENTES')));
+    assert.equal(ejecutoConsulta(consultas, 'COMMIT'), true);
+});
+
+test('Medico actualiza las alergias creando una version nueva', async contexto => {
+    const consultas = simular(contexto, { antecedentes: antecedentesPrueba });
+    const resultado = await solicitud(rutaAntecedentes, 'PUT', {
+        ...datosAntecedentes,
+        versionActual: 5,
+        antecedentes: antecedentesPrueba.antecedentes,
+        alergias: 'Alergia ficticia'
+    });
+    assert.equal(resultado.estado, 200);
+    assert.equal(resultado.cuerpo.datos.actual.id, 6);
+    assert.equal(resultado.cuerpo.datos.actual.alergias, 'Alergia ficticia');
+    assert.equal(ejecutoConsulta(consultas, 'UPDATE public.antecedentes_clinicos'), false);
+});
+
+test('Rechaza una version desactualizada sin sobrescribir datos', async contexto => {
+    const consultas = simular(contexto, { antecedentes: antecedentesPrueba });
+    const resultado = await solicitud(rutaAntecedentes, 'PUT', datosAntecedentes);
+    assert.equal(resultado.estado, 409);
+    assert.equal(resultado.cuerpo.codigo, 'ANTECEDENTES_VERSION_DESACTUALIZADA');
+    assert.equal(ejecutoConsulta(consultas, 'INSERT INTO public.antecedentes_clinicos'), false);
+    assert.equal(ejecutoConsulta(consultas, 'ROLLBACK'), true);
+});
+
+test('No permite actualizar antecedentes de un paciente inactivo', async contexto => {
+    const consultas = simular(contexto, { paciente: { ...pacientePrueba, estado: false } });
+    const resultado = await solicitud(rutaAntecedentes, 'PUT', datosAntecedentes);
+    assert.equal(resultado.estado, 409);
+    assert.equal(resultado.cuerpo.codigo, 'PACIENTE_INACTIVO');
+    assert.equal(ejecutoConsulta(consultas, 'INSERT INTO public.antecedentes_clinicos'), false);
+});
+
+test('Rechaza datos de autoria manipulados antes de acceder a la base', async contexto => {
+    const consultas = simular(contexto);
+    const resultado = await solicitud(rutaAntecedentes, 'PUT', {
+        ...datosAntecedentes,
+        medicoId: 99
+    });
     assert.equal(resultado.estado, 422);
     assert.equal(ejecutoConsulta(consultas, 'BEGIN'), false);
 });

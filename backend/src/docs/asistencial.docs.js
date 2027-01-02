@@ -116,6 +116,24 @@ export const esquemasAsistenciales = {
         fechaRectificacion: fechaHora
     }),
 
+    AntecedentesClinicos: objeto({
+        id,
+        pacienteId: id,
+        medicoId: id,
+        usuarioId: id,
+        medicoNombre: texto,
+        antecedentes: { type: ['string', 'null'] },
+        alergias: { type: ['string', 'null'] },
+        motivo: texto,
+        fechaRegistro: fechaHora
+    }),
+
+    EstadoAntecedentes: objeto({
+        actual: {
+            anyOf: [referencia('AntecedentesClinicos'), { type: 'null' }]
+        }
+    }),
+
     HistorialPaciente: objeto({
         paciente: objeto({
             id,
@@ -338,6 +356,26 @@ export const rutasAsistenciales = {
 
             datos: referencia('HistorialPaciente'),
             errores: [404, 422]
+        })
+    },
+
+    '/historial/pacientes/{pacienteId}/antecedentes': {
+        get: describir('Historial clinico', consultaClinica, {
+            resumen: 'Consultar antecedentes medicos y alergias',
+            descripcion:
+                'Devuelve la version vigente o null si no hay registros. El medico requiere una relacion clinica autorizada.',
+            parametros: parametrosDesde(historial.esquemaIdHistorialPaciente, 'path'),
+            datos: referencia('EstadoAntecedentes'),
+            errores: [404, 422]
+        }),
+        put: describir('Historial clinico', medico, {
+            resumen: 'Actualizar antecedentes medicos y alergias',
+            descripcion:
+                'Guarda una nueva version sin alterar las anteriores ni las atenciones. Requiere motivo y el identificador de la version vigente (null para el primer registro).',
+            parametros: parametrosDesde(historial.esquemaIdHistorialPaciente, 'path'),
+            esquema: historial.esquemaActualizarAntecedentes,
+            datos: referencia('EstadoAntecedentes'),
+            errores: [404, 409, 422]
         })
     },
 
