@@ -11,6 +11,8 @@ import { generarXmlFactura, VERSION_XML_FACTURA } from '../utils/sri-invoice-xml
 import { validarXmlFactura } from '../utils/sri-xml-validator.js';
 
 import { formaPagoCompatible } from '../utils/sri-payment.js';
+import { normalizarCorreoPruebas } from '../utils/sri-mail-authorization.js';
+import { registrarAutorizacionCorreoPruebas } from '../repositories/mail.repository.js';
 
 import { bloquearUsuario, buscarSesionActiva } from '../repositories/auth.repository.js';
 
@@ -161,6 +163,20 @@ export const emitirFactura = async (facturaId, datos, usuarioId, sesionId) => {
             };
         }
 
+        let correoAutorizado = null;
+
+        if (datos.autorizarCorreoPruebas === true) {
+            correoAutorizado = normalizarCorreoPruebas(factura.compradorCorreo);
+
+            if (configuracion.SRI_AMBIENTE !== 1 || !correoAutorizado) {
+                throw new AppError(
+                    'La autorizacion de correo requiere un comprador con un correo valido en pruebas',
+                    422,
+                    'SMTP_AUTORIZACION_INVALIDA'
+                );
+            }
+        }
+
         await verificarPago(factura, datos, cliente);
 
         const detalles = await prepararDetalles(facturaId, datos.detalles, cliente);
@@ -250,6 +266,18 @@ export const emitirFactura = async (facturaId, datos, usuarioId, sesionId) => {
             cliente
         );
 
+        if (correoAutorizado) {
+            await registrarAutorizacionCorreoPruebas(
+                {
+                    facturaId: factura.id,
+                    comprobanteId: comprobante.id,
+                    usuarioId,
+                    destinatario: correoAutorizado
+                },
+                cliente
+            );
+        }
+
         const tarea = await tareas.encolarTarea(
             'FIRMAR_COMPROBANTE',
             `FIRMAR_COMPROBANTE:${comprobante.id}`,
@@ -272,6 +300,17 @@ export const emitirFactura = async (facturaId, datos, usuarioId, sesionId) => {
             },
             cliente
         );
+
+        if (correoAutorizado) {
+            await sri.registrarEvento(
+                comprobante.id,
+                {
+                    tipoEvento: 'CORREO_PRUEBAS_AUTORIZADO',
+                    mensaje: 'Autorizacion de envio registrada por el personal de facturacion'
+                },
+                cliente
+            );
+        }
 
         await facturacion.registrarAuditoriaFactura(
             usuarioId,

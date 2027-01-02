@@ -47,8 +47,7 @@ const esquemaCorreo = z
                 datos.SMTP_HOST &&
                 datos.SMTP_USUARIO &&
                 datos.SMTP_CLAVE &&
-                datos.SMTP_DESDE &&
-                datos.SMTP_DESTINATARIO_PRUEBAS
+                datos.SMTP_DESDE
             ),
         {
             message: 'La configuracion SMTP esta incompleta'

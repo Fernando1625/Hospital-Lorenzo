@@ -72,6 +72,7 @@ export class FacturaElectronica {
 
   formaPagoSri: FormaPagoSri | null = null;
   plazoDias = 0;
+  autorizarCorreoPruebas = false;
 
   motivoNota = '';
   motivoReintento = '';
@@ -85,6 +86,20 @@ export class FacturaElectronica {
   }[] = [];
 
   esAdministrador = computed(() => this.sesionService.usuarioActual()?.rol === 'Administrador');
+
+  estadoCorreo = computed(() => {
+    const control = this.control();
+
+    if (control?.correo) {
+      return control.correo.estado;
+    }
+
+    return control?.eventos.some(
+      (evento) => evento.tipoEvento === 'CORREO_OMITIDO_SIN_AUTORIZACION',
+    )
+      ? 'Omitido: sin autorización'
+      : 'Sin envío registrado';
+  });
 
   private get claveAlmacenamiento(): string {
     return `hospital-lorenzo:nota:${this.sesionService.usuarioActual()?.id}:${this.facturaId}`;
@@ -266,12 +281,18 @@ export class FacturaElectronica {
       return;
     }
 
+    if (this.autorizarCorreoPruebas && !factura.compradorCorreo?.trim()) {
+      this.mensajeError.set('El comprador debe tener un correo registrado.');
+      return;
+    }
+
     this.operacion.set({
       tipo: 'emision',
 
       datos: {
         formaPagoSri: this.formaPagoSri,
         plazoDias: this.plazoDias,
+        autorizarCorreoPruebas: this.autorizarCorreoPruebas,
 
         detalles: this.codigos.map((codigo) => ({
           detalleId: codigo.detalleId,
@@ -489,6 +510,10 @@ export class FacturaElectronica {
     peticion.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
         this.guardando.set(false);
+
+        if (operacion.tipo === 'emision') {
+          this.autorizarCorreoPruebas = false;
+        }
 
         if (operacion.tipo === 'nota') {
           this.limpiarClave();

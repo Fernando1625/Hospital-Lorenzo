@@ -24,14 +24,16 @@ import {
     fallarTarea
 } from '../repositories/task.repository.js';
 
-import { exigirConfiguracionCorreo, resolverDestinatarioPruebas } from '../config/mail.config.js';
+import { exigirConfiguracionCorreo } from '../config/mail.config.js';
+import { resolverDestinatarioAutorizadoPruebas } from '../utils/sri-mail-authorization.js';
 
 import {
     buscarEnvioCorreo,
     crearEnvioCorreo,
     iniciarEnvioCorreo,
     actualizarResultadoCorreo,
-    buscarCompradorCorreoComprobante
+    buscarCompradorCorreoComprobante,
+    cancelarEnvioCorreoSinAutorizacion
 } from '../repositories/mail.repository.js';
 
 import { enviarCorreoComprobante, generarIdentificadorMensaje } from '../utils/mail.js';
@@ -546,7 +548,37 @@ const procesarCorreo = async tarea => {
             throw errorEstado();
         }
 
-        const destinatario = resolverDestinatarioPruebas(comprador.compradorCorreo, configuracion);
+        const destinatario = resolverDestinatarioAutorizadoPruebas(
+            comprador.compradorCorreo,
+            comprador.correoAutorizadoPruebas
+        );
+
+        if (!destinatario) {
+            await registrarEvento(
+                actual.id,
+                {
+                    tipoEvento: 'CORREO_OMITIDO_SIN_AUTORIZACION',
+                    mensaje: 'No existe autorizacion para el correo del comprador'
+                },
+                cliente
+            );
+
+            if (envio) {
+                exigirCambio(await cancelarEnvioCorreoSinAutorizacion(envio.id, cliente));
+                exigirCambio(
+                    await fallarTarea(
+                        tarea.id,
+                        tarea.tokenBloqueo,
+                        'SMTP_DESTINATARIO_NO_AUTORIZADO',
+                        cliente
+                    )
+                );
+            } else {
+                await finalizarTarea(tarea, cliente);
+            }
+
+            return null;
+        }
 
         if (!envio) {
             envio = await crearEnvioCorreo(
@@ -578,6 +610,8 @@ const procesarCorreo = async tarea => {
         return {
             envioId: envio.id,
             destinatario: envio.destinatario,
+            correoAutorizadoPruebas: comprador.correoAutorizadoPruebas,
+            ambiente: actual.ambiente,
             asunto: envio.asunto,
             identificadorMensaje,
             claveAcceso: actual.claveAcceso,
